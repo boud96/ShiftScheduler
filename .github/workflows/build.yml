@@ -63,8 +63,11 @@ jobs:
 
           1. Stáhněte soubor ${file} (níže v části Assets).
           2. Otevřete ho dvojklikem v Edge nebo Chrome. Aplikace běží offline a nic neodesílá.
-          3. Klikněte na Začít nový, pak hned na Uložit do souboru a vyberte složku pro soubor s plánem.
+          3. Klikněte na Začít nový, pak hned na Uložit a vyberte složku a název souboru s plánem. Od té chvíle se do něj každá změna ukládá sama.
+          4. Při dalším otevření klikněte na Otevřít soubor a vyberte svůj soubor s plánem: prohlížeč si plán nepamatuje.
 
-          Data zůstávají jen ve vašem počítači: v souboru s plánem a v prohlížeči. Otevírejte vždy nejnovější staženou verzi.
+          Zálohu uděláte přes Uložit jako…: aplikace pak ukládá do nového souboru a ten předchozí zůstane, jak byl.
+
+          Data zůstávají jen ve vašem počítači, v souboru s plánem. Otevírejte vždy nejnovější staženou verzi.
           EOF
           gh release create "$TAG" "$file" --repo "$GITHUB_REPOSITORY" --title "Plánování směn ${version}" --notes-file notes.md
