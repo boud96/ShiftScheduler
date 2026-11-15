@@ -1,13 +1,23 @@
 /* Plain CSS, no web fonts and no images: the page has to work from disk and offline. */
 
+/* The palettes. Every colour of the page is one of these variables, and no rule below names a
+   colour of its own (src/ui/styles.test.ts holds them to that). The light palette is the page's
+   colours as they always were, the codes in the colours of the team lead's Excel. */
+
 :root {
   --bg: #f3f4f6;
   --surface: #fff;
+  /* Menus and dialogs, over the page. */
+  --raised: #fff;
   --text: #1f2933;
   --muted: #5f6b7a;
   --line: #d3d9e0;
   --accent: #1f5fbf;
   --accent-strong: #174a96;
+  /* Text on the accent: a primary button, the L of a doctor's note. */
+  --on-accent: #fff;
+  /* Text on a background of --text: the note after a copy. */
+  --inverse: #fff;
   --ok-bg: #e4f4e8;
   --ok-text: #1d5c2e;
   --warn-bg: #fff1c9;
@@ -15,7 +25,138 @@
   --danger-bg: #fde8e8;
   --danger-line: #e0a3a3;
   --danger-text: #8c1d1d;
+  --backdrop: rgb(31 41 51 / 45%);
+  --shadow: rgb(0 0 0 / 22%);
+  --shadow-strong: rgb(0 0 0 / 25%);
+  /* What a pointer over a cell does to it: a shade darker here, lighter on the dark cells. */
+  --hover-filter: brightness(0.93);
 
+  /* The month grid: the outlines of a broken must and of the selected finding, the lines of the
+     grid, and the columns of the weekends and holidays. */
+  --must: #c62828;
+  --wish: #e8a317;
+  --grid-line: #e3e7ec;
+  --weekend: #eceff2;
+  /* How far the previous month's days are faded. */
+  --tail-opacity: 0.55;
+
+  /* The codes, as in the team lead's Excel. A code without a text colour takes --text. */
+  --code-r1: #fff2a8;
+  --code-r2: #a6ecf2;
+  --code-o20: #fff;
+  --code-o20-line: #8a94a0;
+  --code-o: #fcd5b4;
+  --code-n: #33b5f0;
+  --code-n12: #1f78c8;
+  --code-n12-text: #fff;
+  --code-r12: #f9c6f0;
+  --code-absence: #c6efce;
+  --code-x: #6b7280;
+
+  /* A day on which a person is not in the team: grey text on grey stripes. */
+  --inactive-text: #8b95a1;
+  --inactive-a: #f4f5f7;
+  --inactive-b: #e6e9ed;
+}
+
+/* The dark palette, twice: for a system set to dark, unless the switch says Světlý, and for Tmavý
+   on the switch, whatever the system says. The two blocks must stay the same; a test compares
+   them. The codes keep their hues in darker shades, with light text. Both blocks are for the
+   screen only: a browser prints without the backgrounds, so paper gets the light palette. */
+
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #0f1216;
+    --surface: #181c22;
+    --raised: #222831;
+    --text: #e4e7eb;
+    --muted: #9ca6b2;
+    --line: #3a424d;
+    --accent: #7db2f7;
+    --accent-strong: #a0c6fa;
+    --on-accent: #0b1320;
+    --inverse: #181c22;
+    --ok-bg: #15301f;
+    --ok-text: #7fd197;
+    --warn-bg: #3a2d10;
+    --warn-text: #f0c36b;
+    --danger-bg: #3d1b1b;
+    --danger-line: #8a4545;
+    --danger-text: #ff9b9b;
+    --backdrop: rgb(0 0 0 / 60%);
+    --shadow: rgb(0 0 0 / 50%);
+    --shadow-strong: rgb(0 0 0 / 60%);
+    --hover-filter: brightness(1.25);
+    --must: #ff8a8a;
+    --wish: #f2b33d;
+    --grid-line: #2a3039;
+    --weekend: #222831;
+    --tail-opacity: 0.65;
+    --code-r1: #665810;
+    --code-r2: #145a61;
+    --code-o20: #2b323c;
+    --code-o20-line: #7d8794;
+    --code-o: #6b3c16;
+    --code-n: #17527f;
+    --code-n12: #233c72;
+    --code-n12-text: #e4e7eb;
+    --code-r12: #652a5c;
+    --code-absence: #1f4d2c;
+    --code-x: #a0aab6;
+    --inactive-text: #7f8995;
+    --inactive-a: #1b2027;
+    --inactive-b: #232930;
+  }
+}
+
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --bg: #0f1216;
+    --surface: #181c22;
+    --raised: #222831;
+    --text: #e4e7eb;
+    --muted: #9ca6b2;
+    --line: #3a424d;
+    --accent: #7db2f7;
+    --accent-strong: #a0c6fa;
+    --on-accent: #0b1320;
+    --inverse: #181c22;
+    --ok-bg: #15301f;
+    --ok-text: #7fd197;
+    --warn-bg: #3a2d10;
+    --warn-text: #f0c36b;
+    --danger-bg: #3d1b1b;
+    --danger-line: #8a4545;
+    --danger-text: #ff9b9b;
+    --backdrop: rgb(0 0 0 / 60%);
+    --shadow: rgb(0 0 0 / 50%);
+    --shadow-strong: rgb(0 0 0 / 60%);
+    --hover-filter: brightness(1.25);
+    --must: #ff8a8a;
+    --wish: #f2b33d;
+    --grid-line: #2a3039;
+    --weekend: #222831;
+    --tail-opacity: 0.65;
+    --code-r1: #665810;
+    --code-r2: #145a61;
+    --code-o20: #2b323c;
+    --code-o20-line: #7d8794;
+    --code-o: #6b3c16;
+    --code-n: #17527f;
+    --code-n12: #233c72;
+    --code-n12-text: #e4e7eb;
+    --code-r12: #652a5c;
+    --code-absence: #1f4d2c;
+    --code-x: #a0aab6;
+    --inactive-text: #7f8995;
+    --inactive-a: #1b2027;
+    --inactive-b: #232930;
+  }
+}
+
+:root {
   font-family: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 15px;
   line-height: 1.45;
@@ -79,7 +220,7 @@ h1 {
 }
 
 .button-primary {
-  color: #fff;
+  color: var(--on-accent);
   background: var(--accent);
   border-color: var(--accent);
 }
@@ -106,11 +247,41 @@ h1 {
   padding: 14px 0;
 }
 
+/* At the right of the head: the save bar, then the switch of the theme. */
+.app-header-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
 .save-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+/* Vzhled: in the head of the page, and under the buttons of the start screen. */
+.theme-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.theme-switch select {
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.start-screen .theme-switch {
+  margin-top: 24px;
 }
 
 .save-status {
@@ -219,15 +390,15 @@ h1 {
   display: grid;
   place-items: start center;
   padding-top: 18vh;
-  background: rgb(31 41 51 / 45%);
+  background: var(--backdrop);
 }
 
 .dialog {
   width: min(460px, calc(100vw - 32px));
   padding: 24px;
-  background: var(--surface);
+  background: var(--raised);
   border-radius: 12px;
-  box-shadow: 0 12px 40px rgb(0 0 0 / 25%);
+  box-shadow: 0 12px 40px var(--shadow-strong);
 }
 
 .dialog h2 {
@@ -298,6 +469,23 @@ h1 {
 
 .person-card textarea {
   resize: vertical;
+}
+
+/* The hint in an empty box (`obecně 3`, `bez limitu`). The browser's own grey is too faint on a
+   dark box, so dark mode gives it --muted; light mode keeps the browser's own. Twice, for the two
+   ways to dark mode, like the dark palette. */
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+}
+
+@media screen {
+  :root[data-theme='dark'] ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
 }
 
 .person-card .person-name {
@@ -375,10 +563,6 @@ h1 {
 /* Month screen */
 
 .month-screen {
-  --must: #c62828;
-  --wish: #e8a317;
-  --grid-line: #e3e7ec;
-  --weekend: #eceff2;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -604,7 +788,7 @@ h1 {
 
 .month-cell:hover,
 .month-menu [role='menuitem']:hover {
-  filter: brightness(0.93);
+  filter: var(--hover-filter);
 }
 
 .month-cell:focus-visible,
@@ -634,7 +818,7 @@ h1 {
   padding: 0 2px;
   font-size: 9px;
   line-height: 11px;
-  color: #fff;
+  color: var(--on-accent);
   background: var(--accent-strong);
   border-radius: 2px;
 }
@@ -650,57 +834,61 @@ h1 {
 .month-grid th.tail,
 .month-grid .month-coverage td.tail,
 .month-cell.tail {
-  opacity: 0.55;
+  opacity: var(--tail-opacity);
 }
 
-/* The colours of the codes, as in the team lead's Excel. They colour a cell and a menu item. */
+/* The colours of the codes, from the palette. They colour a cell and a menu item. */
 
 .month-screen [data-code='R1'] {
-  background: #fff2a8;
+  background: var(--code-r1);
 }
 
 .month-screen [data-code='R2'] {
-  background: #a6ecf2;
+  background: var(--code-r2);
 }
 
 .month-screen [data-code='O20'] {
-  background: #fff;
-  border-color: #8a94a0;
+  background: var(--code-o20);
+  border-color: var(--code-o20-line);
 }
 
 .month-screen [data-code='O'] {
-  background: #fcd5b4;
+  background: var(--code-o);
 }
 
 .month-screen [data-code='N'] {
-  background: #33b5f0;
+  background: var(--code-n);
 }
 
 .month-screen [data-code='N12'] {
-  color: #fff;
-  background: #1f78c8;
+  color: var(--code-n12-text);
+  background: var(--code-n12);
 }
 
 .month-screen [data-code='R12'] {
-  background: #f9c6f0;
+  background: var(--code-r12);
 }
 
 .month-screen [data-code='DOV'],
 .month-screen [data-code='MD'],
 .month-screen [data-code='OP'],
 .month-screen [data-code='NEM'] {
-  background: #c6efce;
+  background: var(--code-absence);
 }
 
 .month-screen [data-code='x'] {
   font-style: italic;
-  color: #6b7280;
+  color: var(--code-x);
 }
 
 /* A day on which the person is not in the team: greyed, but still open to a click. */
 .month-cell.inactive {
-  color: #8b95a1;
-  background: repeating-linear-gradient(135deg, #f4f5f7 0 4px, #e6e9ed 4px 8px);
+  color: var(--inactive-text);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--inactive-a) 0 4px,
+    var(--inactive-b) 4px 8px
+  );
 }
 
 /* The outlines: red for a cell that a broken must points at, amber for the selected finding. */
@@ -756,10 +944,10 @@ h1 {
   max-height: calc(100vh - 16px);
   padding: 4px;
   overflow: auto;
-  background: var(--surface);
+  background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
+  box-shadow: 0 8px 24px var(--shadow);
 }
 
 .month-menu-separator {
@@ -816,10 +1004,10 @@ h1 {
 .month-note > span {
   display: block;
   padding: 8px 16px;
-  color: #fff;
+  color: var(--inverse);
   background: var(--text);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
+  box-shadow: 0 8px 24px var(--shadow);
 }
 
 .month-note > span[data-failed] {

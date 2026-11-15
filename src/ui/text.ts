@@ -41,6 +41,14 @@ export const TAB_LABELS = {
 /** What a tab panel shows until its screen is built. */
 export const TAB_PANEL_SOON = 'Připravuje se…';
 
+/** The switch of the page's look: the system's light or dark, or one of them chosen over it. */
+export const THEME_SWITCH = {
+  label: 'Vzhled',
+  system: 'Podle systému',
+  light: 'Světlý',
+  dark: 'Tmavý',
+};
+
 export const START_SCREEN = {
   intro: 'Všechna data zůstávají jen na tomto počítači, nikam se neodesílají.',
   open: 'Otevřít soubor',

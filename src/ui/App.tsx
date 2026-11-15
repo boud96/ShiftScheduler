@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import { ErrorBoundary, PlanError } from './ErrorBoundary';
 import { SaveBar } from './SaveBar';
 import { StartScreen } from './StartScreen';
+import { ThemeSwitch } from './ThemeSwitch';
 import { MonthScreen } from './month/MonthScreen';
 import { RulesScreen } from './rules/RulesScreen';
 import { useApp } from './store';
@@ -32,7 +33,10 @@ function Shell({ screens }: { screens: Screens }) {
     <>
       <header className="app-header">
         <h1>{APP_TITLE}</h1>
-        <SaveBar />
+        <div className="app-header-end">
+          <SaveBar />
+          <ThemeSwitch />
+        </div>
       </header>
       <div className="tabs" role="tablist" aria-label={TABS_LABEL}>
         {TAB_IDS.map((id) => (

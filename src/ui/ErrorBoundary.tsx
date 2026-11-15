@@ -1,6 +1,7 @@
 import { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { useApp } from './store';
+import { ThemeSwitch } from './ThemeSwitch';
 import { APP_TITLE, PLAN_ERROR, START_SCREEN } from './text';
 
 interface ErrorBoundaryProps {
@@ -69,6 +70,7 @@ export function PlanError() {
           {START_SCREEN.create}
         </button>
       </div>
+      <ThemeSwitch />
     </main>
   );
 }

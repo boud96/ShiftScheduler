@@ -3,6 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <title>Plánování směn</title>
+    <script>
+      // Vzhled, before the first paint: a page set to Tmavý must not flash light while its own
+      // script loads. src/ui/ThemeSwitch.tsx keeps Světlý or Tmavý under this key; nothing kept
+      // means the theme of the system, which the style sheet follows by itself.
+      (function () {
+        try {
+          var theme = localStorage.getItem('shift-scheduler/theme');
+          if (theme === 'light' || theme === 'dark') {
+            document.documentElement.setAttribute('data-theme', theme);
+          }
+        } catch (e) {
+          // Storage blocked: the page follows the system.
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

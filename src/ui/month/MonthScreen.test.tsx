@@ -353,22 +353,34 @@ describe('the grid', () => {
     expect(cell('A', '2026-12-31')).toHaveAttribute('title', 'Operátor A · 31. 12.');
   });
 
-  it('paints each code in the colours of the brief', () => {
-    // jsdom does not load the style sheet, so this reads it: the colours are given verbatim.
+  it('paints each code in the colours of the brief, in the light theme', () => {
+    // jsdom does not load the style sheet, so this reads it. A rule gives a colour verbatim or as a
+    // variable, and a variable is looked up in the light palette: the `:root` block at the top.
     const css = readFileSync(join(import.meta.dirname, '../styles.css'), 'utf8');
+    const light = /:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     const rule = (code: string) =>
       new RegExp(`\\[data-code='${code}'\\][^{]*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
-    expect(rule('R1')).toContain('#fff2a8');
-    expect(rule('R2')).toContain('#a6ecf2');
-    expect(rule('O20')).toMatch(/background:\s*(#fff|white)\b/);
+    /** The value of `property` in the rule of `code`, a variable replaced by its light value. */
+    const colour = (code: string, property: string) => {
+      const value =
+        new RegExp(`(?:^|[\\s;])${property}:\\s*([^;]+);`).exec(rule(code))?.[1].trim() ?? '';
+      const variable = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
+      if (variable === undefined) return value;
+      return new RegExp(`(?:^|[\\s;])${variable}:\\s*([^;]+);`).exec(light)?.[1].trim() ?? '';
+    };
+    expect(colour('R1', 'background')).toBe('#fff2a8');
+    expect(colour('R2', 'background')).toBe('#a6ecf2');
+    expect(colour('O20', 'background')).toMatch(/^(#fff|white)$/);
     expect(rule('O20')).toContain('border');
-    expect(rule('O')).toContain('#fcd5b4');
-    expect(rule('N')).toContain('#33b5f0');
-    expect(rule('N12')).toContain('#1f78c8');
-    expect(rule('N12')).toMatch(/color:\s*(#fff|white)\b/);
-    expect(rule('R12')).toContain('#f9c6f0');
-    for (const code of ['DOV', 'MD', 'OP', 'NEM']) expect(rule(code)).toContain('#c6efce');
-    expect(rule('x')).toMatch(/color:\s*#/);
+    expect(colour('O', 'background')).toBe('#fcd5b4');
+    expect(colour('N', 'background')).toBe('#33b5f0');
+    expect(colour('N12', 'background')).toBe('#1f78c8');
+    expect(colour('N12', 'color')).toMatch(/^(#fff|white)$/);
+    expect(colour('R12', 'background')).toBe('#f9c6f0');
+    for (const code of ['DOV', 'MD', 'OP', 'NEM']) {
+      expect(colour(code, 'background')).toBe('#c6efce');
+    }
+    expect(colour('x', 'color')).toMatch(/^#/);
     expect(rule('x')).toContain('italic');
   });
 

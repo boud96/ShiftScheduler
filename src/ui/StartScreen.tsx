@@ -1,4 +1,5 @@
 import { useApp } from './store';
+import { ThemeSwitch } from './ThemeSwitch';
 import { APP_TITLE, START_SCREEN } from './text';
 
 /**
@@ -20,6 +21,7 @@ export function StartScreen() {
           {START_SCREEN.create}
         </button>
       </div>
+      <ThemeSwitch />
     </main>
   );
 }
