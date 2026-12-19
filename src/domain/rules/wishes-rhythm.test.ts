@@ -5,7 +5,7 @@ import type { PersonPatch } from '../../test/rulekit';
 import type { MonthContext } from '../context';
 import { defaultSettings } from '../defaults';
 import { fmtH } from '../format';
-import type { Level, Preferences, Settings, WishId } from '../types';
+import type { Level, Settings, WishId } from '../types';
 import { evaluatePerson } from './person';
 import type { Finding } from './types';
 
@@ -26,46 +26,30 @@ describe('rhythm wishes', () => {
     expect(ev.persons[0].hours).toBe(150.5);
     expect(units(ev, c, 'W1')).toBeCloseTo(0.5);
   });
-  it('W4b: before nights', () => {
-    expect(u('R1 - N N N', 'W4b')).toBe(1);
-    expect(u('R2 N N', 'W4b')).toBe(2);
-    expect(u('R2 - N N N', 'W4b')).toBe(0);
-  });
-  it('W4c: after nights', () => {
-    expect(u('N N N - R1', 'W4c')).toBe(2);
-    expect(u('N N N - O20', 'W4c')).toBe(1);
-    expect(u('N N N - - R1', 'W4c')).toBe(0);
-    const f = ctxFor('2027-02', [{ prefs: { afterNights: ['R2'] } }]);
-    expect(u('N N N - R2', 'W4c', f)).toBe(1);
-  });
 });
 
 // --- Beyond the brief: what its examples leave open ---------------------------------------------
 // February 2027 starts on a Monday: day i (counted from 0) is weekday i mod 7, and the weekends are
 // days 5-6, 12-13, 19-20 and 26-27. A strip starts at day 0; a tail strip holds the 7 days before.
 
-/** The wishes this file tests. */
-const RHYTHM: WishId[] = ['W1', 'W4b', 'W4c'];
+/**
+ * The wishes this file tests together: W1, and W4b, whose detail is in `nights.test.ts`. W4c, red
+ * now, is there too.
+ */
+const RHYTHM: WishId[] = ['W1', 'W4b'];
 /** Wish levels with only these wishes on: a score is then that of the musts and these wishes. */
 function onlyRhythm(): Settings['wishLevels'] {
   const levels = noWishes();
   for (const id of RHYTHM) levels[id] = 3;
   return levels;
 }
+/** 150.5 h in February 2027, whose FPD is 150 h: half an hour of overtime (W1). */
+const OVERTIME = 'R2 R2 R2 R2 R2 R12 R12 | - R2 R2 R2 R2 - - | R2 R2 R2 R2 R2 - - | R2 R2 R2';
 /** `n` empty days, then `codes`. */
 const pad = (n: number, ...codes: string[]) => [...Array(n).fill('-'), ...codes].join(' ');
 /** The findings of wish `id` for one person's strip (and the 7 days before the month). */
 const found = (id: WishId, strip: string, tail: string[] = [], ctx = c) =>
   rules(run(ctx, rowsOf(ctx, [strip], tail)), id);
-/** What findings say: the text, the days counted from day 1 (the tail is negative), the units. */
-const listed = (fs: Finding[], ctx: MonthContext = c) =>
-  fs
-    .map((f) => ({
-      message: f.message,
-      days: f.days.map((d) => d - ctx.first),
-      units: f.penalty / ctx.weights[f.rule as WishId],
-    }))
-    .sort((a, b) => (a.message < b.message ? -1 : a.message > b.message ? 1 : 0));
 
 describe('W1 in detail', () => {
   const week = 'R2 R2 R2 R2 R2 - -';
@@ -75,7 +59,7 @@ describe('W1 in detail', () => {
     const s = 'R2 R2 R2 R2 R2 R12 R12 | - R2 R2 R2 R2 - - | R2 R2 R2 R2 R2 - - | R2 R2 R2';
     expect(rules(run(c, rowsOf(c, [s])), 'W1')).toEqual([{
       rule: 'W1',
-      severity: 'wish',
+      severity: 'warning',
       person: 0,
       days: [],
       message: 'přesčas 0,5 h',
@@ -113,96 +97,9 @@ describe('W1 in detail', () => {
   });
 });
 
-describe('W4b in detail', () => {
-  it('reports a night right after a shift, and a bad shift two days before', () => {
-    expect(listed(found('W4b', 'R2 N N'))).toEqual([
-      { message: 'před nočními chybí den volna', days: [0, 1], units: 2 },
-    ]);
-    expect(listed(found('W4b', 'R1 - N N N'))).toEqual([
-      { message: 'před nočními R1 (lépe R2, O20 nebo O)', days: [0, 1, 2], units: 1 },
-    ]);
-  });
-  it('asks nothing of nights with nothing but days off before them', () => {
-    expect(u('N N N', 'W4b')).toBe(0);
-    expect(u(pad(10, 'N', 'N', 'N'), 'W4b')).toBe(0);
-  });
-  it.each([['R2', 0], ['O20', 0], ['O', 0], ['R1', 1], ['R12', 1], ['N', 1], ['N12', 1]])(
-    'two days before the nights, %s gives %i',
-    (code, k) => expect(u(`${code} - N N N`, 'W4b')).toBe(k),
-  );
-  it('sees a night on the last day of the month', () => {
-    expect(u(pad(26, 'R12', 'N12'), 'W4b')).toBe(2);
-  });
-  it('takes an absence, a request or an empty day for the day off', () => {
-    for (const off of ['-', 'x', 'DOV', 'OP']) {
-      expect(u(`R1 ${off} N N N`, 'W4b')).toBe(1);
-      expect(u(`R2 ${off} N N N`, 'W4b')).toBe(0);
-    }
-  });
-  it('judges only the runs that start in the month', () => {
-    expect(found('W4b', 'N N', ['- - - - R1 N N'])).toEqual([]); // begun last month
-    expect(listed(found('W4b', 'N N N', ['- - - - - - R1']))).toEqual([
-      { message: 'před nočními chybí den volna', days: [-1, 0], units: 2 },
-    ]);
-    expect(listed(found('W4b', 'N N N', ['- - - - - R1 -']))).toEqual([
-      { message: 'před nočními R1 (lépe R2, O20 nebo O)', days: [-2, -1, 0], units: 1 },
-    ]);
-    expect(found('W4b', 'N N N', ['- - - - - R2 -'])).toEqual([]);
-  });
-});
-
-describe('W4c in detail', () => {
-  it('reports the shift after one day off, with the cells and the text', () => {
-    expect(listed(found('W4c', 'N N N - R1'))).toEqual([
-      { message: 'po nočních jen 1 den volna a pak R1', days: [2, 3, 4], units: 2 },
-    ]);
-    expect(listed(found('W4c', 'N N N - O'))).toEqual([
-      { message: 'po nočních jen 1 den volna', days: [2, 3, 4], units: 1 },
-    ]);
-  });
-  it('asks nothing when 2 days off follow, or when no shift does', () => {
-    expect(u('N N N - - R1', 'W4c')).toBe(0);
-    expect(u('N N N', 'W4c')).toBe(0);
-    expect(u('N N N -', 'W4c')).toBe(0);
-    expect(u(pad(24, 'N', 'N', 'N'), 'W4c')).toBe(0); // day 27 is off, then the month ends
-    expect(u(pad(27, 'N12'), 'W4c')).toBe(0); // the nights reach the last day
-  });
-  it('leaves a shift right after the nights to M2', () => {
-    expect(u('N N N R1', 'W4c')).toBe(0);
-    expect(u('N N N R1 R1', 'W4c')).toBe(0);
-  });
-  it('sees a shift on the last day of the month', () => {
-    expect(u(pad(23, 'N', 'N', 'N', '-', 'R1'), 'W4c')).toBe(2);
-  });
-  it('takes a request or an absence after the nights for that day off', () => {
-    for (const off of ['x', 'DOV', 'NEM']) expect(u(`N N N ${off} R1`, 'W4c')).toBe(2);
-  });
-  it.each<[Preferences['afterNights'], string, number]>([
-    [[], 'O20', 1], [[], 'O', 1], [[], 'R1', 2], [[], 'R2', 2], [[], 'R12', 2], [[], 'N', 2],
-    [['R1'], 'R1', 1], [['R1'], 'R2', 2], [['R1', 'R2'], 'R2', 1], [['O'], 'R1', 2],
-  ])('after a day off, with %j chosen, %s gives %i', (afterNights, code, k) => {
-    const x = ctxFor('2027-02', [{ prefs: { afterNights } }]);
-    expect(u(`N N N - ${code}`, 'W4c', x)).toBe(k);
-  });
-  it('does not take another night for a fallback', () => {
-    expect(listed(found('W4c', 'N N N - N N N'))).toEqual([
-      { message: 'po nočních jen 1 den volna a pak N', days: [2, 3, 4], units: 2 },
-    ]);
-  });
-  it('looks at the first days of the month after nights at the end of the last one', () => {
-    expect(listed(found('W4c', '- R1', ['- - - - N N N']))).toEqual([
-      { message: 'po nočních jen 1 den volna a pak R1', days: [-1, 0, 1], units: 2 },
-    ]);
-    expect(listed(found('W4c', 'R1', ['- - - N N N -']))).toEqual([
-      { message: 'po nočních jen 1 den volna a pak R1', days: [-2, -1, 0], units: 2 },
-    ]);
-    expect(found('W4c', '', ['- - N N N - R1'])).toEqual([]); // all of it last month's
-  });
-});
-
 describe('the wishes of a person', () => {
-  // Every wish fires: overtime (W1), and three runs of nights, after R2, R1 and N (W4b) and before
-  // R1 and N (W4c).
+  // Both wishes fire: overtime (W1), and three runs of nights, after R2, R1 and N (W4b). Two runs
+  // are followed too soon by R1 and N (W4c), which is red and no wish.
   const messy =
     'R1 R2 R2 R1 O R12 R12 | - R2 R2 R2 R2 R12 - | R2 N N - R1 - N | N N - N N N -';
   const ifNeeded = ctxFor('2027-02', [{ prefs: { nights: 'ifNeeded' } }]);
@@ -211,7 +108,7 @@ describe('the wishes of a person', () => {
   it('fire together (the row used below really does fire all of them)', () => {
     const seen = new Set<string>();
     evaluatePerson(ifNeeded, 0, row, (f) => seen.add(f.rule));
-    for (const id of ['W1', 'W4b', 'W4c']) expect(seen).toContain(id);
+    for (const id of RHYTHM) expect(seen).toContain(id);
   });
   it('add up: the findings make the score, and the wishes leave the must units alone', () => {
     // only these wishes on, so that wishes of other files cannot come into it
@@ -223,29 +120,15 @@ describe('the wishes of a person', () => {
     const musts = evaluatePerson(none, 0, row);
     expect(withSink).toEqual(evaluatePerson(mine, 0, row));
     expect(withSink.stats).toEqual(musts.stats);
-    const wishes = seen.filter((f) => f.severity === 'wish');
+    // the warnings with a fixed penalty (M10, M12) are in both scores
+    const wishes = seen.filter((f) => RHYTHM.includes(f.rule as WishId));
     const sum = wishes.reduce((total, f) => total + f.penalty, 0);
     expect(withSink.score - musts.score).toBeCloseTo(sum, 3);
     expect(sum).toBeGreaterThan(0);
   });
-  it('use the preferences of person p', () => {
-    const t = ctxFor('2027-02', [
-      { prefs: { afterNights: ['R1'] } },
-      { prefs: { afterNights: [] } },
-    ]);
-    const [shared] = rowsOf(t, ['N N N - R1']);
-    const unitsOf = (p: number, id: WishId) => {
-      const seen: Finding[] = [];
-      evaluatePerson(t, p, shared, (f) => seen.push(f));
-      const sum = seen.filter((f) => f.rule === id).reduce((total, f) => total + f.penalty, 0);
-      return sum / t.weights[id];
-    };
-    expect([unitsOf(0, 'W4c'), unitsOf(1, 'W4c')]).toEqual([1, 2]);
-  });
   it.each<[WishId, string]>([
-    ['W1', 'R2 R2 R2 R2 R2 R12 R12 | - R2 R2 R2 R2 - - | R2 R2 R2 R2 R2 - - | R2 R2 R2'],
+    ['W1', OVERTIME],
     ['W4b', 'R2 N N'],
-    ['W4c', 'N N N - R1'],
   ])('%s costs the weight of its own level, and nothing when switched off', (id, strip) => {
     const at = (level: Level) =>
       ctxFor('2027-02', 1, { wishLevels: { ...defaultSettings().wishLevels, [id]: level } });
@@ -259,7 +142,7 @@ describe('the wishes of a person', () => {
   it('are switched off one by one: the others go on', () => {
     const k = ctxFor('2027-02', 1, { wishLevels: { ...defaultSettings().wishLevels, W4b: 0 } });
     expect(found('W4b', 'R2 N N', [], k)).toEqual([]);
-    expect(found('W4c', 'N N N - R1', [], k)).not.toEqual([]);
+    expect(found('W1', OVERTIME, [], k)).not.toEqual([]);
   });
   it('builds no message text unless a sink is given', () => {
     vi.mocked(fmtH).mockClear();
@@ -272,12 +155,7 @@ describe('the wishes of a person', () => {
 
 describe('the wishes on rows of any kind', () => {
   // A row of 35 cells with a bit of everything, from a fixed seed.
-  const people: PersonPatch[] = [
-    {},
-    { prefs: { afterNights: ['R1', 'R2'] } },
-    { prefs: { afterNights: ['O'] } },
-    {},
-  ];
+  const people: PersonPatch[] = [{}, {}, {}, {}];
   // only the wishes of this file on, so that wishes of other files cannot come into it
   const t = ctxFor('2027-02', people, { wishLevels: onlyRhythm() });
   const off = ctxFor('2027-02', people, { wishLevels: noWishes() });
@@ -305,7 +183,7 @@ describe('the wishes on rows of any kind', () => {
       const sum = wishes.reduce((total, f) => total + f.penalty, 0);
       expect(withSink.score - musts.score).toBeCloseTo(sum, 3);
       for (const f of wishes) {
-        expect(f.severity).toBe('wish');
+        expect(f.severity).toBe('warning');
         expect(f.person).toBe(p);
         expect(f.penalty).toBeGreaterThan(0);
         expect(f.message).not.toBe('');
@@ -325,14 +203,10 @@ describe('the wishes on rows of any kind', () => {
 });
 
 describe('the findings of a month', () => {
-  // Four people and a month that breaks four musts and all of these wishes: coverage (M1), O ->
-  // R12 (M2), nights before a request or an absence (M4) and hours below the FPD (M6).
-  const team: PersonPatch[] = [
-    {},
-    { prefs: { afterNights: ['R1'] } },
-    {},
-    { activeFrom: '2027-02-08' },
-  ];
+  // Four people and a month that breaks five musts and all of these wishes: coverage (M1), O ->
+  // R12 (M2), nights before a request or an absence (M4), hours below the FPD (M6) and a shift too
+  // soon after nights (W4c).
+  const team: PersonPatch[] = [{}, {}, {}, { activeFrom: '2027-02-08' }];
   const strips = [
     'R1 R2 R2 R1 O R12 R12 | - R2 R2 R2 R2 R12 - | R2 N N - R1 - N | N N - N N N -',
     'R12 R12 R1 R1 R1 R12 R12 | R12 R12 R2 R2 N N N | N N - - R1 R12 R12',
@@ -346,7 +220,7 @@ describe('the findings of a month', () => {
     ['only these wishes on', onlyRhythm()],
     ['every wish at 5', { ...defaultSettings().wishLevels, ...Object.fromEntries(
       Object.keys(defaultSettings().wishLevels).map((id) => [id, 5])) }],
-    ['a mixture', { ...defaultSettings().wishLevels, W1: 0, W4b: 4, W4c: 2 }],
+    ['a mixture', { ...defaultSettings().wishLevels, W1: 0, W4b: 4 }],
   ];
 
   it('has a message on every finding', () => {
@@ -354,7 +228,7 @@ describe('the findings of a month', () => {
     const ev = run(ctx, rowsOf(ctx, strips, tails));
     expect(ev.findings.every((f) => f.message !== '')).toBe(true);
     const seen = new Set(ev.findings.map((f) => f.rule));
-    for (const id of ['M1', 'M2', 'M4', 'M6', ...RHYTHM]) {
+    for (const id of ['M1', 'M2', 'M4', 'M6', 'W4c', ...RHYTHM]) {
       expect(seen).toContain(id); // the month really breaks every rule of this file
     }
   });

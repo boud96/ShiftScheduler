@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { mulberry32 } from '../../generator/rng';
-import { ctxFor, rowsOf, rules, run } from '../../test/rulekit';
+import { brief, ctxFor, rowsOf, rules, run } from '../../test/rulekit';
 import type { PersonPatch } from '../../test/rulekit';
 import { CODE_NAMES, isShift } from '../codes';
 import { buildMonthGrid } from '../context';
@@ -9,8 +9,8 @@ import { defaultSettings, newAppData } from '../defaults';
 import { days as fmtDays, fmtH } from '../format';
 import type { AppData, CodeName, ISODate, Settings, ShiftName } from '../types';
 import { runMusts, weeklyRest } from './restMusts';
-import type { Finding, MustId, PersonStats, Sink } from './types';
-import { HARD } from './weights';
+import type { Finding, PersonStats, RuleId, Sink } from './types';
+import { HARD, WARNING } from './weights';
 
 // fmtH and days are counted (the real ones still run), so that a test can see whether a message
 // text was built.
@@ -23,10 +23,11 @@ vi.mock('../format', async (importOriginal) => {
 // Mon 4 the weeks run Monday to Sunday. A strip starts on 1 January, `|` marks the weeks. A tail
 // strip holds Fri 25 to Thu 31 December 2026.
 const j = ctxFor('2027-01', 1);
-const ROW_MUSTS: MustId[] = ['M9', 'M10', 'M11'];
+/** The rules of the rows: M9, M10 (a warning) and M11. */
+const ROW_MUSTS: RuleId[] = ['M9', 'M10', 'M11'];
 
-/** The findings of must `id` for one person's January strip, and the 7 days before it. */
-const found = (id: MustId, strip: string, tail = '', ctx: MonthContext = j): Finding[] =>
+/** The findings of rule `id` for one person's January strip, and the 7 days before it. */
+const found = (id: RuleId, strip: string, tail = '', ctx: MonthContext = j): Finding[] =>
   rules(run(ctx, rowsOf(ctx, [strip], [tail])), id);
 /** The findings of M9, M10 and M11. */
 const rowMusts = (strip: string, tail = ''): Finding[] =>
@@ -92,6 +93,7 @@ const fresh = (): PersonStats => ({
   twelve: 0,
   claimedTwelve: 0,
   nights: 0,
+  weekend: 0,
   perShift: [0, 0, 0, 0, 0],
   mustUnits: 0,
 });
@@ -157,14 +159,26 @@ describe('M9 in detail', () => {
   });
 });
 
+// February 2027 starts on a Monday.
+describe('M10, a warning', () => {
+  const t = ctxFor('2027-02', 1);
+  const of = (c: MonthContext, strip: string, id: RuleId) => brief(run(c, rowsOf(c, [strip])), id);
+
+  it('M10 warns of six days of work, a single day off, then a shift', () => {
+    expect(of(t, 'R1 R1 R1 R1 R1 R1 - R1', 'M10').map((f) => [f.severity, f.penalty, f.message]))
+      .toEqual([['warning', WARNING, 'po 6 dnech práce jen 1 den volna (lépe 2)']]);
+  });
+});
+
 describe('M10 in detail', () => {
   it('is one finding on the run, the day off and the first day of work after it', () => {
     expect(found('M10', '- - - | R1 R1 R1 R1 R1 R1 - | R1')).toEqual([{
-      rule: 'M10', severity: 'must', person: 0, days: range(jan(4), jan(11)),
-      message: 'po 6 dnech práce jen 1 den volna (min. 2 dny)', penalty: HARD,
+      rule: 'M10', severity: 'warning', person: 0, days: range(jan(4), jan(11)),
+      message: 'po 6 dnech práce jen 1 den volna (lépe 2)', penalty: WARNING,
     }]);
+    // a warning: it costs WARNING, and is no must unit
     const one = alone(runMusts, '- - - | R1 R1 R1 R1 R1 R1 - | R1');
-    expect([one.score, one.units]).toEqual([HARD, 1]);
+    expect([one.score, one.units]).toEqual([WARNING, 0]);
   });
   it('asks it after 6 days or more, whatever the maximum in the settings', () => {
     // 5 days, 1 day off, work: not even when 5 days are over the maximum
@@ -176,7 +190,7 @@ describe('M10 in detail', () => {
     expect(found('M10', '- - - | R1 R1 R1 R1 R1 R12 - | R1', '', eight)).toHaveLength(1);
     // 7 days: M9 for the length, and M10 for the one day off after it
     expect(found('M10', '- - - | R1 R1 R1 R1 R1 R12 R12 | - R1').map((f) => f.message))
-      .toEqual(['po 7 dnech práce jen 1 den volna (min. 2 dny)']);
+      .toEqual(['po 7 dnech práce jen 1 den volna (lépe 2)']);
   });
   it('takes a request or an absence for the day off like an empty day', () => {
     for (const off of ['x', 'DOV', 'MD', 'OP', 'NEM']) {
@@ -186,16 +200,16 @@ describe('M10 in detail', () => {
   it('counts a run of the previous month when the work after its day off is in the month', () => {
     // R12 Fri 25 to Sun 27 and R1 Mon 28 to Wed 30 December, Thu 31 off, R12 on 1 January
     expect(found('M10', 'R12', 'R12 R12 R12 R1 R1 R1 -')).toEqual([{
-      rule: 'M10', severity: 'must', person: 0, days: range(0, jan(1)),
-      message: 'po 6 dnech práce jen 1 den volna (min. 2 dny)', penalty: HARD,
+      rule: 'M10', severity: 'warning', person: 0, days: range(0, jan(1)),
+      message: 'po 6 dnech práce jen 1 den volna (lépe 2)', penalty: WARNING,
     }]);
   });
   it('reads the day after the month, which is no cell of the finding', () => {
     // Mon 25 to Sat 30, Sun 31 off, and what is stored for Mon 1 February
     const strip = pad(24, 'R1 R1 R1 R1 R1 R12 -');
     expect(found('M10', strip, '', ctxFor('2027-01', [{ nextDay: 'R1' }]))).toEqual([{
-      rule: 'M10', severity: 'must', person: 0, days: range(jan(25), jan(31)),
-      message: 'po 6 dnech práce jen 1 den volna (min. 2 dny)', penalty: HARD,
+      rule: 'M10', severity: 'warning', person: 0, days: range(jan(25), jan(31)),
+      message: 'po 6 dnech práce jen 1 den volna (lépe 2)', penalty: WARNING,
     }]);
     expect(found('M10', strip)).toEqual([]);
   });
@@ -531,10 +545,11 @@ describe('the rules of days in a row and weekly rest, on rows of any kind', () =
         expect([rule(ctx, p, row, quiet), quiet.mustUnits]).toEqual([score, loud.mustUnits]);
         expect(seen.reduce((sum, f) => sum + f.penalty, 0)).toBe(score);
         for (const f of seen) {
-          expect(f.severity).toBe('must');
+          // M10 is a warning, the others are red
+          if (f.rule === 'M10') expect([f.severity, f.penalty]).toEqual(['warning', WARNING]);
+          else expect([f.severity, f.penalty >= HARD]).toEqual(['must', true]);
           expect(f.person).toBe(p);
           expect(f.message).not.toBe('');
-          expect(f.penalty).toBeGreaterThanOrEqual(HARD);
           for (const d of f.days) {
             expect(Number.isInteger(d) && d >= 0 && d < row.length).toBe(true);
           }

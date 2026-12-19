@@ -12,6 +12,7 @@ import {
 import { MINUTES_PER_DAY } from '../domain/calendar';
 import type { CodeInt } from '../domain/codes';
 import type { MonthContext } from '../domain/context';
+import { afterNights } from '../domain/rules/nights';
 import { runMusts, weeklyRest } from '../domain/rules/restMusts';
 import type { PersonStats } from '../domain/rules/types';
 import { HARD } from '../domain/rules/weights';
@@ -220,6 +221,7 @@ function guardOf(ctx: MonthContext): Guard {
         twelve: 0,
         claimedTwelve: 0,
         nights: 0,
+        weekend: 0,
         perShift: [0, 0, 0, 0, 0],
         mustUnits: 0,
       },
@@ -230,9 +232,10 @@ function guardOf(ctx: MonthContext): Guard {
 }
 
 // What a move does to the row of a person, as `rowAfter` tells it: it changes which days they work,
-// which may change their runs of days in a row (M9, M10), or it gives them a shift on a day that
-// held another code or none, which may shorten their rest (M11) and add a night or a 12-hour shift
-// (M4). A move that only takes shifts away does neither of the latter.
+// which may change their runs of days in a row (M9), or it gives them a shift on a day that held
+// another code or none, which may shorten their rest (M11) and add a night or a 12-hour shift
+// (M4). A move that only takes shifts away does neither of the latter. Either may break the days
+// off after a block of nights (W4c): taking a night away can split a block.
 const CHANGES_RUNS = 1;
 const ADDS_SHIFT = 2;
 
@@ -284,10 +287,10 @@ function rowAfter(st: SearchState, m: Move, p: number, out: Uint8Array): number 
  * Whether `row`, person `p`'s row as a move would leave it, breaks one of the musts of a person
  * that cost HARD and that a move can break, besides the rest between shifts (M2), which the rest
  * table tells: a night that ends on the morning of a request or an absence (M4), more days in a
- * row than allowed or too few days off after a long run (M9, M10), too little weekly rest (M11).
- * `flags` tells what the move does to the row (see `rowAfter`), so that only the rules it
- * may break are looked at. Called only on a month that breaks no such must, it tells whether the
- * move breaks one.
+ * row than allowed (M9), too little weekly rest (M11), a shift too soon after a block of nights
+ * (W4c). Too few days off after a long run (M10) is a warning, and costs no HARD. `flags` tells
+ * what the move does to the row (see `rowAfter`), so that only the rules it may break are looked
+ * at. Called only on a month that breaks no such must, it tells whether the move breaks one.
  */
 function breaksPersonMust(
   st: SearchState,
@@ -300,7 +303,11 @@ function breaksPersonMust(
   const person = ctx.people[p];
   const { stats } = guard;
   stats.mustUnits = 0;
-  if ((flags & CHANGES_RUNS) !== 0 && runMusts(ctx, p, row, stats) > 0) return true; // M9, M10
+  if ((flags & CHANGES_RUNS) !== 0) {
+    runMusts(ctx, p, row, stats); // its score holds M10's warnings: its units are M9's alone
+    if (stats.mustUnits > 0) return true; // M9
+  }
+  if (flags !== 0 && afterNights(ctx, p, row, stats) > 0) return true; // W4c
   if ((flags & ADDS_SHIFT) === 0) return false;
   const n = ctx.days.length;
   for (let i = ctx.first; i < n; i++) {
@@ -336,9 +343,9 @@ function breaksHard(guard: Guard, st: SearchState, m: Move): boolean {
 /**
  * Whether move `m` would break a must that costs HARD, on a month that breaks none: too little
  * rest (M2, see `leavesTooLittleRest`), a night before a request or an absence (M4), more days in
- * a row than allowed or too few days off after them (M9, M10), too little weekly rest (M11), or
- * more people on a shift than the coverage allows (M1). On such a month it tells exactly the moves that make the score worse by
- * HARD / 2 or more.
+ * a row than allowed (M9), too little weekly rest (M11), a shift too soon after a block of nights
+ * (W4c), or more people on a shift than the coverage allows (M1). On such a month it tells exactly
+ * the moves that make the score worse by HARD / 2 or more.
  */
 export function breaksHardMust(st: SearchState, m: Move): boolean {
   return breaksHard(guardOf(st.ctx), st, m);

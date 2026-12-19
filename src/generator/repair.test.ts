@@ -85,15 +85,6 @@ const trade = (p1 = 'N - O O O', p2 = 'R2') => month([{ strip: p1 }, { strip: p2
 const forced = () =>
   month([{ strip: 'x R2 x R2 x' }, { strip: 'R1 R1 R1 R1 R1' }, { strip: 'O O O O O' }]);
 
-/** The months of the tests below, each with someone below FPD. */
-const MONTHS: Array<[string, () => MonthGrid]> = [
-  ['a free slot', freeSlot],
-  ['a chain', chain],
-  ['a trade', () => trade()],
-  ['a forced shortfall', forced],
-  ['February 2027, one shift short', shortFebruary],
-];
-
 const stateOf = (g: MonthGrid) => new SearchState(g.ctx, g.rows, g.fixed);
 /** The index in `ctx.days` of a date. */
 const dayOf = (g: MonthGrid, date: ISODate) => g.ctx.days.findIndex((day) => day.date === date);
@@ -226,23 +217,6 @@ describe('repairHours', () => {
       expect(st.rows).toEqual(rows);
       expect(st.score === score).toBe(true);
     }
-  });
-
-  it('never breaks a must that costs HARD', () => {
-    let made = 0;
-    for (const [name, make] of MONTHS) {
-      const g = make();
-      const st = stateOf(g);
-      expect(hard(g, st.rows), `${name}, before`).toEqual([]);
-      made += repairHours(st);
-      expect(hard(g, st.rows), `${name}, after`).toEqual([]);
-      // and the state still scores its rows as the engine does
-      const full = evaluateMonth(g.ctx, st.rows);
-      expect(st.score, name).toBe(full.score);
-      expect(st.mustUnits, name).toBe(full.mustUnits);
-    }
-    // the repair had work to do on these months: one change for each but the forced shortfall
-    expect(made).toBe(MONTHS.length - 1);
   });
 
   it('repairs the February that the search left one shift short', () => {

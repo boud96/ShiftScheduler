@@ -45,7 +45,8 @@ export interface Person {
   startingCounts: FairnessCounts;
 }
 
-export type WishId = 'W1' | 'W4b' | 'W4c';
+/** The warnings whose weight the team lead sets: W1 overtime and W4b a day off before nights. */
+export type WishId = 'W1' | 'W4b';
 /** How much a wish matters: 0 switches it off, 5 is the strongest. */
 export type Level = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -69,7 +70,7 @@ export interface Settings {
   minRestHours: number;
   /** The most working days a person may have in a row. */
   maxDaysInRow: number;
-  /** The fewest weekend shifts (R12 or N12) a person has in a month. */
+  /** The fewest shifts, of any code, a person has on the Saturdays and Sundays of a month. */
   minWeekendShifts: number;
   /** The rest, in hours, that every 7 consecutive days must contain. */
   weeklyRestHours: number;

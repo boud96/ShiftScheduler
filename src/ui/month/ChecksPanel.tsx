@@ -57,7 +57,8 @@ function lineOf(finding: Finding, ctx: MonthContext, names: readonly string[]): 
 
 /**
  * The lines of the list for the findings of a month, in the order of the engine's tiers (`tier`):
- * the musts, then the wishes. Each group keeps the order of `findings`. `names` are the people of `ctx`.
+ * the musts, then the warnings. Each group keeps the order of `findings`. `names` are the people of
+ * `ctx`.
  */
 export function checksOf(
   findings: readonly Finding[],
@@ -111,7 +112,8 @@ interface ChecksPanelProps {
 }
 
 /**
- * What the rules say about the month: the number of musts and of wishes, and a line for each.
+ * What the rules say about the month: the number of musts and of warnings, and a line for each,
+ * marked with its level (`data-severity`).
  */
 export function ChecksPanel({ checks, picked, onPick }: ChecksPanelProps) {
   const headingId = useId();

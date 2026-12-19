@@ -3,8 +3,8 @@ import { Code } from '../domain/codes';
 import { defaultSettings, newPerson } from '../domain/defaults';
 import { evaluateMonth } from '../domain/rules/evaluate';
 import type { Finding } from '../domain/rules/types';
-import { BASE_WEIGHTS } from '../domain/rules/weights';
-import { ctxFor, noWishes, rowsOf, rules, run, units } from './rulekit';
+import { BASE_WEIGHTS, HARD, WARNING } from '../domain/rules/weights';
+import { brief, ctxFor, noWishes, rowsOf, rules, run, units } from './rulekit';
 
 /** The non-empty cells of a row as [index, code] pairs. */
 const used = (row: Uint8Array) => Array.from(row).flatMap((v, i) => (v === Code.EMPTY ? [] : [[i, v]]));
@@ -29,13 +29,6 @@ describe('ctxFor', () => {
     expect(c.people[0].prefs).toEqual({ ...newPerson('x', 'x').prefs, nights: 'never' });
     expect(c.people[1].fpd).toBe(5 * 7.5);
     expect(c.people[2].prefs.nights).toBe('normal');
-  });
-  it('resolves the limits of a patch, and takes none to be the general ones', () => {
-    const c = ctxFor('2027-02', [{ maxTwelve: 4 }, { maxTwelve: null }, {}]);
-    expect(c.people.map((p) => p.maxTwelve)).toEqual([4, 3, 3]);
-    const own = ctxFor('2027-02', [{ maxTwelve: 1 }], { maxTwelvePerMonth: 5 });
-    expect(own.people[0].maxTwelve).toBe(1);
-    expect(ctxFor('2027-02', [{}], { maxTwelvePerMonth: 5 }).people[0].maxTwelve).toBe(5);
   });
   it('pins the shifts of a patch, and a pinned 12-hour shift on a holiday is claimed', () => {
     // Fri 1 Jan 2027 is a public holiday, Sat 2 Jan is not
@@ -62,11 +55,11 @@ describe('ctxFor', () => {
     expect(() => ctxFor('2027-02', [{ before: 'R3' }])).toThrow('Unknown code "R3"');
   });
   it('lays the settings over the defaults', () => {
-    const wishLevels = { ...defaultSettings().wishLevels, W4c: 5 as const };
+    const wishLevels = { ...defaultSettings().wishLevels, W4b: 5 as const };
     const c = ctxFor('2027-02', 1, { minRestHours: 10, wishLevels });
     expect(c.settings.minRestHours).toBe(10);
     expect(c.settings.maxTwelvePerMonth).toBe(3);
-    expect(c.weights.W4c).toBe(BASE_WEIGHTS.W4c * 4);
+    expect(c.weights.W4b).toBe(BASE_WEIGHTS.W4b * 4);
   });
 });
 
@@ -107,10 +100,10 @@ describe('rowsOf', () => {
   });
 });
 
-describe('run, rules, units and noWishes', () => {
+describe('run, rules, brief, units and noWishes', () => {
   const c = ctxFor('2027-02', 1);
   const wish = (penalty: number): Finding =>
-    ({ rule: 'W1', severity: 'wish', person: 0, days: [], message: 'přesčas', penalty });
+    ({ rule: 'W1', severity: 'warning', person: 0, days: [], message: 'přesčas', penalty });
 
   it('run evaluates the month with the explanations on', () => {
     const rows = rowsOf(c, ['O R1']);
@@ -123,12 +116,36 @@ describe('run, rules, units and noWishes', () => {
     expect(rules(ev, 'M6')).toHaveLength(1);
     expect(rules(ev, 'M9')).toEqual([]);
   });
+  it('brief gives the level, the penalty, the days and the text of each finding of a rule', () => {
+    // N on Mon 1 ends on the morning of a request (M4), and there is no weekend shift (M12)
+    const ev = run(c, rowsOf(c, ['N x']));
+    expect(brief(ev, 'M4')).toEqual([{
+      severity: 'must',
+      penalty: HARD,
+      days: [7, 8],
+      message: 'noční N končí ráno v den, kdy je x',
+    }]);
+    expect(brief(ev, 'M12')).toEqual([{
+      severity: 'warning',
+      penalty: 2 * WARNING,
+      days: [],
+      message: 'víkendových směn: 0 (min. 2)',
+    }]);
+    expect(brief(ev, 'M9')).toEqual([]);
+  });
   it('units counts the findings of a must, whatever their penalty', () => {
     // O -> R1 leaves 8 h of rest: one finding of M2, however much HARD it is worth
     const ev = run(c, rowsOf(c, ['O R1']));
     expect(rules(ev, 'M2')[0].penalty).toBe(1e9);
     expect(units(ev, c, 'M2')).toBe(1);
     expect(units(ev, c, 'M9')).toBe(0);
+  });
+  it('units counts the findings of every rule with a fixed penalty, red or a warning', () => {
+    // R1 from Mon 1 to Sat 6, one day off, R1 on Mon 8 (M10, a warning); N on Thu 11 and R1 on the
+    // morning it ends (W4c, red); a single weekend shift, on Sat 6 (M12, WARNING for the one short)
+    const ev = run(c, rowsOf(c, ['R1 R1 R1 R1 R1 R1 - | R1 - - N R1']));
+    expect(rules(ev, 'M12')[0].penalty).toBe(WARNING);
+    expect([units(ev, c, 'M10'), units(ev, c, 'W4c'), units(ev, c, 'M12')]).toEqual([1, 1, 1]);
   });
   it('units divides the penalties of a wish by its weight', () => {
     const ev = { ...run(c, rowsOf(c, [])), findings: [wish(30), wish(15)] };

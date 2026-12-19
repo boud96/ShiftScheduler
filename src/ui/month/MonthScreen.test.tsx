@@ -662,7 +662,7 @@ describe('the cell menu', () => {
   });
 
   it('does not take the focus from what a click outside has focused', async () => {
-    renderMonth(oneMustOneWish());
+    renderMonth(oneMustOneWarning());
     await userEvent.click(cell('A', MONDAY));
     const line = checks().getAllByRole('button')[0];
     await userEvent.click(line); // outside the menu: it closes, and the line has the focus
@@ -1453,6 +1453,13 @@ describe('the totals of a person', () => {
       expect(checks().queryByText(/do FPD/)).toBeNull();
     });
 
+    it('in the red of the style sheet', () => {
+      // jsdom does not load the style sheet, so this reads it.
+      const css = readFileSync(join(import.meta.dirname, '../styles.css'), 'utf8');
+      const rule = /\.month-totals-grid \.below-fpd\s*\{([^}]*)\}/.exec(css);
+      expect(rule?.[1]).toContain('color: var(--danger-text)');
+    });
+
     it('and the other figures of the totals stay as they were', () => {
       renderMonth(plan(1));
       const totals = screen.getByTestId('totals-A');
@@ -1489,17 +1496,14 @@ describe('the totals of a person', () => {
       expect(figure('B')).toHaveTextContent(/^0$/); // and the others read as they did
       // Four 12-hour shifts, one of them claimed: Kontrola lists no M5 for A.
       expect(checks().queryByText(/dvanáctihodinové směny \(max/)).toBeNull();
-      expect(figure('A', CLAIMED(1))).not.toHaveClass('below-weekend'); // 3 are counted: enough
     });
 
-    it('as 0+2 and in red for claimed holidays alone: they count toward nothing', () => {
+    it('as 0+2 for claimed holidays alone: they count toward nothing', () => {
       const data = plan(2);
       put(data, '2027-03-26', 'A', 'R12', true); // Good Friday
       put(data, '2027-03-29', 'A', 'N12', true); // Easter Monday
       renderMonth(data, '2027-03');
       expect(figure('A', CLAIMED(2))).toHaveTextContent(/^0\+2$/);
-      expect(figure('A', CLAIMED(2))).toHaveClass('below-weekend');
-      expect(checks().getByText('Operátor A: 0 víkendových směn (min. 2)')).toBeVisible();
     });
 
     it('with each edit', async () => {
@@ -1511,94 +1515,6 @@ describe('the totals of a person', () => {
       expect(figure('A', CLAIMED(1))).toHaveTextContent(/^1\+1$/);
       await choose('A', '2027-01-01', 'Vymazat');
       expect(figure('A')).toHaveTextContent(/^1$/);
-    });
-  });
-
-  describe('mark the 12h figure in red when it is below the weekend minimum', () => {
-    const twelve = (id: PersonId) => within(screen.getByTestId(`totals-${id}`)).getByTitle('12h');
-
-    it('and only then: not at the minimum, not above it', () => {
-      const data = plan(4);
-      putNote(data, MONDAY, 'D', 480, 720); // a note changes nothing here
-      put(data, '2027-01-02', 'B', 'R12');
-      put(data, '2027-01-09', 'B', 'R12');
-      for (const date of ['2027-01-02', '2027-01-09', '2027-01-16']) put(data, date, 'C', 'N12');
-      put(data, '2027-01-02', 'A', 'R12'); // one: below the minimum of 2
-      renderMonth(data); // D has none
-      expect(twelve('A')).toHaveClass('below-weekend');
-      expect(twelve('B')).not.toHaveClass('below-weekend');
-      expect(twelve('C')).not.toHaveClass('below-weekend');
-      expect(twelve('D')).toHaveClass('below-weekend');
-    });
-
-    it('as the rule M12 does, which no cell shows: the figure, not a cell, turns red', () => {
-      renderMonth(plan(2)); // both are below the minimum, and Kontrola lists M12 for both
-      const lines = checks().getAllByRole('button', { name: /víkendových směn \(min\. 2\)$/ });
-      expect(lines).toHaveLength(2);
-      expect(twelve('A')).toHaveClass('below-weekend');
-      expect(twelve('B')).toHaveClass('below-weekend');
-      expect(document.querySelectorAll('.month-cell.must')).toHaveLength(0);
-    });
-
-    it('as the minimum in the settings says: none at 0, the person with 2 at 3', () => {
-      const data = plan(2);
-      data.settings.minWeekendShifts = 0;
-      put(data, '2027-01-02', 'B', 'R12');
-      put(data, '2027-01-09', 'B', 'R12');
-      const first = renderMonth(data);
-      expect(twelve('A')).not.toHaveClass('below-weekend');
-      expect(checks().queryByText(/víkendových směn/)).toBeNull();
-      first.unmount();
-
-      data.settings.minWeekendShifts = 3;
-      renderMonth(data);
-      expect(twelve('B')).toHaveClass('below-weekend');
-      expect(checks().getByText('Operátor B: 2 víkendové směny (min. 3)')).toBeVisible();
-    });
-
-    it('not for a person at their own maximum, when that is below the minimum (R31 of Phase 1.1)', () => {
-      const data = plan(3);
-      data.people[0].maxTwelve = 1; // A may work one 12-hour shift: one weekend shift is enough
-      data.people[1].maxTwelve = 0; // B none at all: nothing is asked of B
-      put(data, '2027-01-02', 'A', 'R12');
-      renderMonth(data); // C has no maximum of their own, and no weekend shift
-      expect(twelve('A')).not.toHaveClass('below-weekend');
-      expect(twelve('B')).not.toHaveClass('below-weekend');
-      expect(twelve('C')).toHaveClass('below-weekend');
-      // Kontrola agrees: it lists M12 for C alone
-      const lines = checks().getAllByRole('button', { name: /víkendových směn \(min\./ });
-      expect(lines.map((line) => line.textContent)).toEqual([
-        'Operátor C: 0 víkendových směn (min. 2)',
-      ]);
-    });
-
-    it('with each edit', async () => {
-      const data = plan(1);
-      put(data, '2027-01-02', 'A', 'R12');
-      renderMonth(data);
-      expect(twelve('A')).toHaveClass('below-weekend');
-      await choose('A', '2027-01-09', 'R12');
-      expect(twelve('A')).not.toHaveClass('below-weekend');
-      await choose('A', '2027-01-09', 'Vymazat');
-      expect(twelve('A')).toHaveClass('below-weekend');
-    });
-
-    it('in the red of the hours, by the rule of the style sheet that they share', () => {
-      // jsdom does not load the style sheet, so this reads it: both classes are in one rule.
-      const css = readFileSync(join(import.meta.dirname, '../styles.css'), 'utf8');
-      const rule = /\.below-fpd,\s*\.month-totals-grid \.below-weekend\s*\{([^}]*)\}/.exec(css);
-      expect(rule?.[1]).toContain('color: var(--danger-text)');
-    });
-
-    it('apart from the hours, which are red for FPD alone', () => {
-      const data = plan(1);
-      data.months['2027-01'] = { status: 'draft', hoursAdjust: { A: -150 } }; // FPD 7,5 h
-      put(data, '2027-01-04', 'A', 'R1'); // at FPD, and no weekend shift
-      renderMonth(data);
-      const totals = within(screen.getByTestId('totals-A'));
-      expect(totals.getByTitle('12h')).toHaveClass('below-weekend');
-      expect(totals.getByTitle('Hodiny / FPD')).not.toHaveClass('below-fpd');
-      expect(totals.getByTitle('Hodiny / FPD')).not.toHaveClass('below-weekend');
     });
   });
 
@@ -1677,7 +1593,8 @@ describe('the coverage row', () => {
   });
 
   it('says nothing of a must that is not about coverage', () => {
-    renderMonth(oneMustOneWish()); // a rest that is too short on 1 January, where no shift is asked
+    // a rest that is too short on 1 January, where no shift is asked
+    renderMonth(oneMustOneWarning());
     expect(screen.getByTestId('coverage-2027-01-01')).toHaveTextContent(/^✓$/);
   });
 
@@ -1691,9 +1608,10 @@ describe('the coverage row', () => {
 
 /**
  * C has an O on 31 December and an R12 on 1 January: only 8 h of rest, so one must is broken. A
- * has an R1 on 4 January and an N on the 5th, with no day off between: so one wish (W4b) is shown.
+ * has an R1 on 4 January and an N on the 5th, with no day off between: so one warning (W4b) is
+ * shown.
  */
-function oneMustOneWish(): AppData {
+function oneMustOneWarning(): AppData {
   const data = calm();
   data.settings.wishLevels.W4b = 3;
   put(data, '2027-01-04', 'A', 'R1');
@@ -1707,27 +1625,41 @@ const M2_LINE = 'Operátor C · 1. 1.: R12 hned po O: jen 8 h odpočinku (min. 1
 const W4B_LINE = 'Operátor A · 4. 1.: před nočními chybí den volna';
 
 describe('Kontrola', () => {
-  it('is a region with a heading, and the number of musts and wishes', () => {
-    renderMonth(oneMustOneWish());
+  it('is a region with a heading', () => {
+    renderMonth(oneMustOneWarning());
     expect(screen.getByRole('region', { name: 'Kontrola' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Kontrola' })).toBeInTheDocument();
-    expect(checks().getByText('Musí: 1 · Přání: 1')).toBeInTheDocument();
   });
 
-  it('lists the musts first, then the wishes', () => {
-    renderMonth(oneMustOneWish());
+  it('sums up the musts and the warnings', () => { // Task 2's fixture, renamed
+    renderMonth(oneMustOneWarning());
+    expect(checks().getByText('Musí: 1 · Upozornění: 1')).toBeInTheDocument();
+  });
+
+  it('lists the musts first, then the warnings', () => {
+    renderMonth(oneMustOneWarning());
     expect(lines()).toEqual([M2_LINE, W4B_LINE]);
   });
 
-  it('colours a must red and a wish amber', () => {
-    renderMonth(oneMustOneWish());
-    const [must, wish] = checks().getAllByRole('button');
+  it('colours a must red and a warning amber', () => {
+    renderMonth(oneMustOneWarning());
+    const [must, warning] = checks().getAllByRole('button');
     expect(must).toHaveAttribute('data-severity', 'must');
-    expect(wish).toHaveAttribute('data-severity', 'wish');
+    expect(warning).toHaveAttribute('data-severity', 'warning');
   });
 
-  it('puts the musts of every kind before every wish, whatever the day', () => {
-    const data = oneMustOneWish();
+  it('colours a warning amber, and gives its cells no red outline', () => {
+    const data = calm();
+    const days = ['04', '05', '06', '07', '08', '09', '11']; // R1 from Mon 4 to Sat 9, and Mon 11
+    for (const day of days) put(data, `2027-01-${day}`, 'A', 'R1');
+    renderMonth(data);
+    const name = 'Operátor A · 4. 1.: po 6 dnech práce jen 1 den volna (lépe 2)';
+    expect(checks().getByRole('button', { name })).toHaveAttribute('data-severity', 'warning');
+    expect(cell('A', '2027-01-11')).not.toHaveClass('must');
+  });
+
+  it('puts the musts of every kind before every warning, whatever the day', () => {
+    const data = oneMustOneWarning();
     put(data, '2027-01-28', 'D', 'N'); // a must late in the month: a night before a request
     put(data, '2027-01-29', 'D', 'x');
     renderMonth(data);
@@ -1748,7 +1680,7 @@ describe('Kontrola', () => {
   });
 
   it('takes the 1st of the month for a finding that begins in the tail', () => {
-    renderMonth(oneMustOneWish());
+    renderMonth(oneMustOneWarning());
     // The finding's cells are 31 December and 1 January: 31 December is not a day of the month.
     expect(lines()[0]).toBe(M2_LINE);
     expect(screen.queryByText(/31\. 12\./, { selector: 'button' })).toBeNull();
@@ -1765,8 +1697,9 @@ describe('Kontrola', () => {
     expect(lines()).toEqual([
       'Operátor C · 31. 1.: noční N12 končí ráno 1. 2., kdy je x',
       'Operátor D · 31. 1.: R1 1. 2. hned po N12: jen 0 h odpočinku (min. 12 h)',
+      'Operátor D · 31. 1.: po nočních žádný den volna (min. 2)', // W4c, on the last day alone
     ]);
-    expect(checks().getByText('Musí: 2 · Přání: 0')).toBeInTheDocument();
+    expect(checks().getByText('Musí: 3 · Upozornění: 0')).toBeInTheDocument();
     expect(cell('C', '2027-01-31')).toHaveClass('must'); // the last day is outlined
     expect(cell('D', '2027-01-31')).toHaveClass('must');
   });
@@ -1778,7 +1711,7 @@ describe('Kontrola', () => {
     put(data, '2027-02-01', 'C', 'x');
     renderMonth(data);
     expect(lines()).toEqual([]);
-    expect(checks().getByText('Musí: 0 · Přání: 0')).toBeInTheDocument();
+    expect(checks().getByText('Musí: 0 · Upozornění: 0')).toBeInTheDocument();
   });
 
   it('reads the name alone for a person finding that has no day', () => {
@@ -1814,25 +1747,56 @@ describe('Kontrola', () => {
     for (const person of ['A', 'B', 'C']) put(data, MONDAY, person, 'R1');
     renderMonth(data);
     expect(lines()).toEqual(['4. 1.: R1 3×']); // two too many, on the 4th
-    expect(checks().getByText('Musí: 1 · Přání: 0')).toBeInTheDocument();
+    expect(checks().getByText('Musí: 1 · Upozornění: 0')).toBeInTheDocument();
   });
 
   it('is up to date after an edit', async () => {
     renderMonth(calm());
-    expect(checks().getByText('Musí: 0 · Přání: 0')).toBeInTheDocument();
+    expect(checks().getByText('Musí: 0 · Upozornění: 0')).toBeInTheDocument();
     await choose('C', '2027-01-06', 'O');
     await choose('C', '2027-01-07', 'R1');
-    expect(checks().getByText('Musí: 1 · Přání: 0')).toBeInTheDocument();
+    expect(checks().getByText('Musí: 1 · Upozornění: 0')).toBeInTheDocument();
     await choose('C', '2027-01-07', 'O20'); // 14 h of rest
-    expect(checks().getByText('Musí: 0 · Přání: 0')).toBeInTheDocument();
+    expect(checks().getByText('Musí: 0 · Upozornění: 0')).toBeInTheDocument();
     expect(lines()).toEqual([]);
+  });
+});
+
+describe('the weekend minimum (M12) in Kontrola', () => {
+  it('is a warning with no date for each person below it, and marks nothing red', () => {
+    renderMonth(plan(2)); // both are below the minimum
+    const found = checks().getAllByRole('button', { name: /víkendových směn: 0 \(min\. 2\)$/ });
+    expect(found.map((line) => line.textContent)).toEqual([
+      'Operátor A: víkendových směn: 0 (min. 2)',
+      'Operátor B: víkendových směn: 0 (min. 2)',
+    ]);
+    for (const line of found) expect(line).toHaveAttribute('data-severity', 'warning');
+    // no cell, and not the 12h figure of the totals either
+    expect(document.querySelectorAll('.month-cell.must')).toHaveLength(0);
+    for (const id of ['A', 'B']) {
+      expect(within(screen.getByTestId(`totals-${id}`)).getByTitle('12h').className).toBe('');
+    }
+  });
+
+  it('follows the minimum in the settings: none at 0, the person with 2 at 3', () => {
+    const data = plan(2);
+    data.settings.minWeekendShifts = 0;
+    put(data, '2027-01-02', 'B', 'R12');
+    put(data, '2027-01-09', 'B', 'R12');
+    const first = renderMonth(data);
+    expect(checks().queryByText(/víkendových směn/)).toBeNull();
+    first.unmount();
+
+    data.settings.minWeekendShifts = 3;
+    renderMonth(data);
+    expect(checks().getByText('Operátor B: víkendových směn: 2 (min. 3)')).toBeVisible();
   });
 });
 
 describe('the checks of a month', () => {
   const finding: Finding = {
     rule: 'W1',
-    severity: 'wish',
+    severity: 'warning',
     person: 0,
     days: [],
     message: 'přesčas 1 h',
@@ -1896,7 +1860,7 @@ describe('the checks of a month', () => {
 
   it('take the order of the tiers from the engine, not from a copy of its rule', () => {
     const must: Finding = { ...finding, rule: 'M6', severity: 'must', message: 'chybí h' };
-    // The engine with its tiers turned round: wishes, then musts.
+    // The engine with its tiers turned round: warnings, then musts.
     const real = engine.tier;
     vi.spyOn(engine, 'tier').mockImplementation((f) => 1 - real(f));
     const checks = checksOf([must, finding], ctx(), names);
@@ -1908,7 +1872,7 @@ describe('the checks of a month', () => {
 
 describe('the outlines in the grid', () => {
   it('give every cell of a broken must a red outline, the tail among them', () => {
-    renderMonth(oneMustOneWish());
+    renderMonth(oneMustOneWarning());
     expect(cell('C', '2026-12-31')).toHaveClass('must');
     expect(cell('C', '2027-01-01')).toHaveClass('must');
     expect(cell('C', '2027-01-02')).not.toHaveClass('must');
@@ -1916,7 +1880,7 @@ describe('the outlines in the grid', () => {
   });
 
   it('go when the must is fixed, and come with a new one', async () => {
-    renderMonth(oneMustOneWish());
+    renderMonth(oneMustOneWarning());
     await choose('C', '2027-01-01', 'N12'); // 20 h of rest after the O
     expect(cell('C', '2026-12-31')).not.toHaveClass('must');
     expect(cell('C', '2027-01-01')).not.toHaveClass('must');
@@ -1925,7 +1889,7 @@ describe('the outlines in the grid', () => {
     expect(cell('C', '2027-01-01')).toHaveClass('must');
   });
 
-  it('are not given for a wish, though the wish names days', () => {
+  it('are not given for a warning, though the warning names days', () => {
     const data = calm();
     data.settings.wishLevels.W4b = 3;
     put(data, '2027-01-04', 'A', 'R1'); // a night on the next day, with no day off before it
@@ -1946,7 +1910,7 @@ describe('selecting a line of Kontrola', () => {
   const line = (text: string) => checks().getByText(text);
 
   it('gives the cells of the finding an amber outline, and the line is marked', async () => {
-    renderMonth(oneMustOneWish());
+    renderMonth(oneMustOneWarning());
     expect(line(M2_LINE)).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(line(M2_LINE));
     expect(line(M2_LINE)).toHaveAttribute('aria-pressed', 'true');
@@ -1958,7 +1922,7 @@ describe('selecting a line of Kontrola', () => {
   });
 
   it('is undone by a second click, and moves to another line that is clicked', async () => {
-    renderMonth(oneMustOneWish());
+    renderMonth(oneMustOneWarning());
     await userEvent.click(line(M2_LINE));
     await userEvent.click(line(M2_LINE));
     expect(line(M2_LINE)).toHaveAttribute('aria-pressed', 'false');
@@ -1971,7 +1935,7 @@ describe('selecting a line of Kontrola', () => {
     expect(cell('C', '2027-01-01')).not.toHaveClass('flagged');
   });
 
-  it('gives the cells of a wish an amber outline too, and not a red one', async () => {
+  it('gives the cells of a warning an amber outline too, and not a red one', async () => {
     const data = calm();
     data.settings.wishLevels.W4b = 3;
     put(data, '2027-01-04', 'A', 'R1');
@@ -1984,7 +1948,7 @@ describe('selecting a line of Kontrola', () => {
   });
 
   it('stays selected through an edit that leaves the finding as it is', async () => {
-    renderMonth(oneMustOneWish());
+    renderMonth(oneMustOneWarning());
     await userEvent.click(line(M2_LINE));
     await choose('B', MONDAY, 'R1'); // nothing to do with C's rest
     expect(line(M2_LINE)).toHaveAttribute('aria-pressed', 'true');
@@ -1992,7 +1956,7 @@ describe('selecting a line of Kontrola', () => {
   });
 
   it('is gone with the finding, when the finding is fixed', async () => {
-    renderMonth(oneMustOneWish());
+    renderMonth(oneMustOneWarning());
     await userEvent.click(line(M2_LINE));
     await choose('C', '2027-01-01', 'N12');
     expect(screen.queryByText(M2_LINE)).toBeNull();
@@ -2000,7 +1964,7 @@ describe('selecting a line of Kontrola', () => {
   });
 
   it('marks the person of a finding by their name', async () => {
-    renderMonth(oneMustOneWish());
+    renderMonth(oneMustOneWarning());
     const name = screen.getByRole('rowheader', { name: 'Operátor A' });
     expect(name).not.toHaveClass('flagged');
     await userEvent.click(line(W4B_LINE));
@@ -2022,7 +1986,7 @@ describe('selecting a line of Kontrola', () => {
   });
 
   it('is cleared when the month changes', async () => {
-    renderMonth(oneMustOneWish());
+    renderMonth(oneMustOneWarning());
     await userEvent.click(line(W4B_LINE));
     await next();
     await previous();
@@ -2030,14 +1994,14 @@ describe('selecting a line of Kontrola', () => {
   });
 
   it('is a button that the keyboard reaches', async () => {
-    renderMonth(oneMustOneWish());
+    renderMonth(oneMustOneWarning());
     line(M2_LINE).focus();
     await userEvent.keyboard('{Enter}');
     expect(line(M2_LINE)).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('closes the open menu, since the click is outside it', async () => {
-    renderMonth(oneMustOneWish());
+    renderMonth(oneMustOneWarning());
     await userEvent.click(cell('A', MONDAY));
     await userEvent.click(line(M2_LINE));
     expect(screen.queryByRole('menu')).toBeNull();

@@ -119,8 +119,9 @@ export function rowsOf(ctx: MonthContext, month: string[], tail: string[] = []):
 /**
  * Wish levels with every wish switched off (level 0): `ctxFor(m, n, { wishLevels: noWishes() })`.
  * The weights of such a context are all 0, so whatever wishes the engine has, a score is the score
- * of the musts alone. Use it in a test that compares an exact score. Findings of a wish may still
- * be listed, with a penalty of 0, so filter on `severity` when comparing a list of findings.
+ * of the musts and of the warnings with a fixed penalty (M10 and M12, at WARNING) alone. Use it in
+ * a test that compares an exact score. Findings of a wish may still be listed, with a penalty of 0,
+ * so filter on `severity` when comparing a list of findings.
  */
 export function noWishes(): Settings['wishLevels'] {
   const levels = defaultSettings().wishLevels; // a fresh object on every call
@@ -138,17 +139,29 @@ export function rules(ev: MonthEval, id: RuleId): Finding[] {
   return ev.findings.filter((f) => f.rule === id);
 }
 
+/** The findings of one rule as a test compares them: level, penalty, days and text. */
+export function brief(
+  ev: MonthEval,
+  id: RuleId,
+): Array<Pick<Finding, 'severity' | 'penalty' | 'days' | 'message'>> {
+  return rules(ev, id).map(({ severity, penalty, days, message }) => ({
+    severity,
+    penalty,
+    days,
+    message,
+  }));
+}
+
 /**
- * How much of a rule there is in an evaluation. For a wish: its penalties divided by its weight in
- * `ctx`, so that the number does not depend on the level of the wish; a wish switched off (weight
- * 0) has no units. For a must, whose penalty is a fixed tier and no wish's weight, it counts findings,
- * not units: one M1 finding can stand for several
- * missing people (its penalty is GAP times the number missing), so a caller who wants people sums
- * penalty / GAP.
+ * How much of a rule there is in an evaluation. For a rule with a weight of its own (W1, W4b): its
+ * penalties divided by its weight in `ctx`, so that the number does not depend on its level; one
+ * switched off (weight 0) has no units. For every other rule, whose penalty is a fixed tier and no
+ * weight, it counts findings, not units: one M1 finding can stand for several missing people (its
+ * penalty is GAP times the number missing), so a caller who wants people sums penalty / GAP.
  */
 export function units(ev: MonthEval, ctx: MonthContext, id: RuleId): number {
   const found = rules(ev, id);
-  if (id.startsWith('M')) return found.length;
-  const weight = ctx.weights[id as WishId];
+  if (id !== 'W1' && id !== 'W4b') return found.length;
+  const weight = ctx.weights[id];
   return weight === 0 ? 0 : found.reduce((sum, f) => sum + f.penalty, 0) / weight;
 }

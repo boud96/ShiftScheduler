@@ -3,8 +3,9 @@ import { CODE_NAMES, isShift } from '../codes';
 import type { MonthContext } from '../context';
 import { days as fmtDays, fmtH } from '../format';
 import type { ShiftName } from '../types';
-import type { MustId, PersonStats, Sink } from './types';
-import { HARD } from './weights';
+import { reportMust, reportWarning, span } from './report';
+import type { PersonStats, Sink } from './types';
+import { HARD, WARNING } from './weights';
 
 /** M10: after a run of this many working days or more, one day off is too few. */
 const LONG_RUN = 6;
@@ -14,25 +15,6 @@ const WEEK = 7;
 // Both rules read the row as the tail, the month and then the day after the month: index
 // `ctx.days.length` stands for that day, whose code is `EnginePerson.nextDay`. It is no cell of
 // the row, so no finding names it, and a cell of a longer row there is never read.
-
-/** Hands a finding of a must to the sink. Call it only when there is a sink. */
-function report(
-  sink: Sink,
-  rule: MustId,
-  person: number,
-  days: number[],
-  message: string,
-  penalty: number,
-): void {
-  sink({ rule, severity: 'must', person, days, message, penalty });
-}
-
-/** The indices from `from` to `to`, both included. Call it only when there is a sink. */
-function span(from: number, to: number): number[] {
-  const found: number[] = [];
-  for (let i = from; i <= to; i++) found.push(i);
-  return found;
-}
 
 /** The code of day `i` of `row`, or `next` for the day after the month, day `n`. */
 function codeOn(row: Uint8Array, n: number, next: number, i: number): number {
@@ -63,16 +45,16 @@ function shiftTimes(ctx: MonthContext): Float64Array {
 }
 
 /**
- * M9 and M10 for person `p`: the runs of working days. Adds the person's units to
+ * M9 and M10 for person `p`: the runs of working days. Adds the person's must units to
  * `stats.mustUnits` and returns their score.
  *
  * A working day is a day on which a shift starts. A night counts on the day it starts: the morning
  * it ends is free, unless another shift starts then. Every other day (empty, x, an absence) is a
  * day off, and ends a run.
  *
- * - M9: a run longer than `settings.maxDaysInRow` costs HARD, and a unit, for each day over.
- * - M10: a run of LONG_RUN days or more, then exactly one day off, then work, costs HARD and a
- *   unit. LONG_RUN is fixed: it does not follow the maximum of M9.
+ * - M9, red: a run longer than `settings.maxDaysInRow` costs HARD, and a unit, for each day over.
+ * - M10, a warning: a run of LONG_RUN days or more, then exactly one day off, then work, costs
+ *   WARNING and no unit. LONG_RUN is fixed: it does not follow the maximum of M9.
  *
  * The runs are read over the tail, the month and the day after it, and are counted whole. A
  * finding counts if one of its days is a day of the month (M10's last day is the first day of work
@@ -114,18 +96,17 @@ export function runMusts(
       units += over;
       if (sink !== undefined) {
         const message = `${fmtDays(length)} v kuse (max. ${max})`;
-        report(sink, 'M9', p, span(s, Math.min(e, last)), message, HARD * over);
+        reportMust(sink, 'M9', p, span(s, Math.min(e, last)), message, HARD * over);
       }
     }
 
     // M10: the run before this one ends 2 days before it starts, so one day off lies between
     const before = prevEnd - prevStart + 1;
     if (prevEnd === s - 2 && before >= LONG_RUN && s >= first) {
-      score += HARD;
-      units++;
+      score += WARNING;
       if (sink !== undefined) {
-        const message = `po ${before} dnech práce jen 1 den volna (min. 2 dny)`;
-        report(sink, 'M10', p, span(prevStart, Math.min(s, last)), message, HARD);
+        const message = `po ${before} dnech práce jen 1 den volna (lépe 2)`;
+        reportWarning(sink, 'M10', p, span(prevStart, Math.min(s, last)), message, WARNING);
       }
     }
 
@@ -186,7 +167,7 @@ function failing(
     // the days of the month of those windows; the window of the tail alone gives the first one
     const last = Math.max(ctx.first, Math.min(ctx.days.length - 1, to + WEEK - 1));
     const days = span(Math.max(ctx.first, from), last);
-    report(sink, 'M11', p, days, message, HARD * count);
+    reportMust(sink, 'M11', p, days, message, HARD * count);
   }
   return count;
 }

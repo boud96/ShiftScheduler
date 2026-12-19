@@ -398,7 +398,6 @@ describe('parseSaveFile', () => {
         raw.settings.coverage.R2 = { min: 2, max: 3 };
         delete raw.settings.coverage.O;
         raw.settings.wishLevels.W1 = 5;
-        delete raw.settings.wishLevels.W4c;
         delete raw.settings.wishLevels.W4b;
       }).settings;
       // What the file has stays.
@@ -411,7 +410,6 @@ describe('parseSaveFile', () => {
       expect(parsed.twelveTarget).toBe(defaults.twelveTarget);
       expect(parsed.shifts.N12).toEqual(defaults.shifts.N12);
       expect(parsed.coverage.O).toEqual(defaults.coverage.O);
-      expect(parsed.wishLevels.W4c).toBe(defaults.wishLevels.W4c);
       expect(parsed.wishLevels.W4b).toBe(defaults.wishLevels.W4b);
       // Nothing else changed.
       expect(parsed).toEqual({

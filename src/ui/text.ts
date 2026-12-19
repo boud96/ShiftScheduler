@@ -168,7 +168,8 @@ export const MONTH_SCREEN = {
     order: 'Čas od musí být dřív než čas do.',
   },
   checks: 'Kontrola',
-  summary: (musts: number, wishes: number): string => `Musí: ${musts} · Přání: ${wishes}`,
+  summary: (musts: number, warnings: number): string =>
+    `Musí: ${musts} · Upozornění: ${warnings}`,
   /** The dialog that takes cells pasted from Excel, and the button in the head that opens it. */
   paste: {
     open: 'Vložit z Excelu',
@@ -213,8 +214,7 @@ export const RULES_SCREEN = {
  */
 export const WISH_LABELS: Record<WishId, string> = {
   W1: 'Co nejméně přesčasů',
-  W4b: 'Před nočními volno (a předtím R2, O20 nebo O)',
-  W4c: 'Po nočních 2 dny volna',
+  W4b: 'Před nočními volno',
 };
 
 /** An option of a select, and the value that it stands for. */

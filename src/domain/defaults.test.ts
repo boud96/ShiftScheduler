@@ -44,9 +44,9 @@ describe('defaultSettings', () => {
     expect(s.minWeekendShifts).toBe(2);
     expect(s.weeklyRestHours).toBe(35);
   });
-  it('rates the 3 wishes at level 3', () => {
+  it('rates the 2 wishes at level 3', () => {
     const { wishLevels } = defaultSettings();
-    expect(Object.keys(wishLevels).sort()).toEqual(['W1', 'W4b', 'W4c']);
+    expect(Object.keys(wishLevels).sort()).toEqual(['W1', 'W4b']);
     expect(Object.values(wishLevels).every((level) => level === 3)).toBe(true);
   });
   it('has the festive days, the fairness window and the generator time budget', () => {

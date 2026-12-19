@@ -29,11 +29,6 @@ export interface EnginePerson {
   prefs: Preferences;
   /** The hours to reach: active Mon-Fri days times the daily hours, plus the month's adjustment. */
   fpd: number;
-  /**
-   * The most 12-hour shifts the person may have in the month: their own limit if they have one,
-   * else the general maximum of the settings. Claimed holiday shifts do not count toward it.
-   */
-  maxTwelve: number;
   /** 1 on each day of `MonthContext.days` on which the person is in the team, 0 on the others. */
   active: Uint8Array;
   /**
@@ -44,8 +39,9 @@ export interface EnginePerson {
   /**
    * The code stored for the person on day 1 of the next month, the day after the last of
    * `MonthContext.days`. It is read only and no cell of the rows: the rules that pair a day with
-   * the day after it (M2, M4) read it for the pair that the last day of the month makes. It is
-   * `Code.EMPTY` when nothing is stored there, and when the person is not in the team on that day.
+   * the day after it (M2, M4) read it for the pair that the last day of the month makes, and W4c
+   * for the days after a block of nights at the end of the month. It is `Code.EMPTY` when nothing
+   * is stored there, and when the person is not in the team on that day.
    */
   nextDay: CodeInt;
   /**
@@ -145,7 +141,7 @@ function membersOf(data: AppData, days: DayInfo[]): Member[] {
  * before the tail only the end of the person's last shift is kept (`EnginePerson.restBefore`),
  * for the weekly rest.
  *
- * Beside the rows, each person carries what the rules need to know of them: their limit, the days
+ * Beside the rows, each person carries what the rules need to know of them: their FPD, the days
  * of their claimed holiday shifts, and the end of their last shift before the tail.
  */
 export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
@@ -186,7 +182,6 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
       id: person.id,
       prefs: person.prefs,
       fpd: weekdays * settings.fpdHoursPerWeekday + (adjustments?.[person.id] ?? 0),
-      maxTwelve: person.maxTwelve ?? settings.maxTwelvePerMonth,
       active,
       claimed,
       nextDay: codeFromName(next?.code ?? '') ?? Code.EMPTY,

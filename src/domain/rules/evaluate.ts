@@ -9,7 +9,7 @@ export interface MonthEval {
   /** Units of the musts of every person and every day. */
   mustUnits: number;
   /**
-   * Empty unless explained. Musts first, then the wishes; each by first day, and findings without
+   * Empty unless explained. Musts first, then the warnings; each by first day, and findings without
    * a day last.
    */
   findings: Finding[];
@@ -24,8 +24,8 @@ function firstDay(f: Finding): number {
 }
 
 /**
- * 0 for a must, 1 for a wish: the order of the checks list. The list of Kontrola sorts by it too,
- * so that the order is kept in one place.
+ * 0 for a must, 1 for a warning: the order of the checks list. The list of Kontrola sorts by it
+ * too, so that the order is kept in one place.
  */
 export function tier(f: Finding): number {
   return f.severity === 'must' ? 0 : 1;

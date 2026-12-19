@@ -23,14 +23,6 @@ export function twelveShifts(n: number): string {
   return `${n} ${plural(n, one, 'dvanáctihodinové směny', 'dvanáctihodinových směn')}`;
 }
 
-/**
- * A number of weekend shifts with the Czech plural: 1 víkendová směna, 2-4 víkendové směny, 0 and
- * 5 or more víkendových směn.
- */
-export function weekendShifts(n: number): string {
-  return `${n} ${plural(n, 'víkendová směna', 'víkendové směny', 'víkendových směn')}`;
-}
-
 /** A number of nights with the Czech plural: 1 noční, 2-4 noční, 0 and 5 or more nočních. */
 export function nightShifts(n: number): string {
   return `${n} ${plural(n, 'noční', 'noční', 'nočních')}`;

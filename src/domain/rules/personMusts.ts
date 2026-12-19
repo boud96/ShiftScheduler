@@ -1,10 +1,11 @@
 import { MINUTES_PER_DAY, addDays } from '../calendar';
 import { CODE_NAMES, Code, isAbsence, isNight, isShift } from '../codes';
 import type { EnginePerson, MonthContext } from '../context';
-import { fmtH, shortDate, weekendShifts } from '../format';
+import { fmtH, shortDate } from '../format';
 import type { Settings, ShiftName } from '../types';
-import type { MustId, PersonStats, Sink } from './types';
-import { BELOW_FPD, HARD, WEEKEND_SHORT } from './weights';
+import { reportMust, reportWarning } from './report';
+import type { PersonStats, Sink } from './types';
+import { BELOW_FPD, HARD, WARNING } from './weights';
 
 /** A shortfall this small (in hours) is rounding noise in the sum of the hours, not a shortfall. */
 const FPD_TOLERANCE = 1e-9;
@@ -24,26 +25,10 @@ function restBetween(shifts: Settings['shifts'], a: number, b: number): number {
   return MINUTES_PER_DAY + start - end;
 }
 
-/** Hands a finding of a must to the sink. Call it only when there is a sink. */
-function report(
-  sink: Sink,
-  rule: MustId,
-  person: number,
-  days: number[],
-  message: string,
-  penalty: number,
-): void {
-  sink({ rule, severity: 'must', person, days, message, penalty });
-}
-
 /**
  * Rules M2, M4, M6 and M12 for person `p`, whose month `row` has been counted into `stats` already
- * (M6 and M12 read `twelve`, `claimedTwelve` and `hours`). Adds the person's must units to
- * `stats.mustUnits` and returns their score.
- *
- * A claimed holiday shift is extra: M12 counts the 12-hour shifts of the month without them
- * (`twelve - claimedTwelve`), and asks no more weekend shifts than the person's maximum of 12-hour
- * shifts (`EnginePerson.maxTwelve`) allows.
+ * (M6 reads `hours`, M12 `weekend`). Adds the person's must units to `stats.mustUnits` and returns
+ * their score. M2, M4 and M6 are red; M12 is a warning, which adds no must unit.
  *
  * Rules that look at two days read the last tail day for day 1, but only a finding that touches a
  * day of the month counts. They read the day after the month too, for the pair that its last day
@@ -80,7 +65,7 @@ export function personMusts(
             const message =
               `${CODE_NAMES[b]} hned po ${CODE_NAMES[a]}: ` +
               `jen ${fmtH(rest / 60)} h odpočinku (min. ${fmtH(settings.minRestHours)} h)`;
-            report(sink, 'M2', p, [i - 1, i], message, HARD);
+            reportMust(sink, 'M2', p, [i - 1, i], message, HARD);
           }
         }
       }
@@ -91,7 +76,7 @@ export function personMusts(
       units++;
       if (sink !== undefined) {
         const message = `noční ${CODE_NAMES[a]} končí ráno v den, kdy je ${CODE_NAMES[b]}`;
-        report(sink, 'M4', p, [i - 1, i], message, HARD);
+        reportMust(sink, 'M4', p, [i - 1, i], message, HARD);
       }
     }
   }
@@ -113,7 +98,7 @@ export function personMusts(
             `${CODE_NAMES[next]} ${shortDate(addDays(days[last].date, 1))} ` +
             `hned po ${CODE_NAMES[end]}: ` +
             `jen ${fmtH(rest / 60)} h odpočinku (min. ${fmtH(settings.minRestHours)} h)`;
-          report(sink, 'M2', p, [last], message, HARD);
+          reportMust(sink, 'M2', p, [last], message, HARD);
         }
       }
     }
@@ -125,12 +110,9 @@ export function personMusts(
       const message =
         `noční ${CODE_NAMES[end]} končí ráno ${shortDate(addDays(days[last].date, 1))}, ` +
         `kdy je ${CODE_NAMES[next]}`;
-      report(sink, 'M4', p, [last], message, HARD);
+      reportMust(sink, 'M4', p, [last], message, HARD);
     }
   }
-
-  // The 12-hour shifts that count: a claimed holiday shift is extra and counts toward nothing.
-  const counted = stats.twelve - stats.claimedTwelve;
 
   // M6: hours at least the person's FPD, BELOW_FPD for each hour short.
   if (isBelowFpd(person, stats.hours)) {
@@ -139,23 +121,20 @@ export function personMusts(
     units++;
     if (sink !== undefined) {
       const had = `${fmtH(stats.hours)} h z ${fmtH(person.fpd)} h`;
-      report(sink, 'M6', p, [], `${had}: chybí ${fmtH(short)} h do FPD`, BELOW_FPD * short);
+      reportMust(sink, 'M6', p, [], `${had}: chybí ${fmtH(short)} h do FPD`, BELOW_FPD * short);
     }
   }
 
-  // M12: at least `minWeekendShifts` weekend shifts, WEEKEND_SHORT for each one short, and one
-  // unit however many are short. The generator may leave it short when it must, like M6. Nobody is
-  // asked for more weekend shifts than their maximum of 12-hour shifts, so a maximum below the
-  // minimum (the person's own, or a general one) lowers it.
-  const { maxTwelve } = person;
-  const minWeekend = Math.min(settings.minWeekendShifts, maxTwelve);
-  const weekendShort = minWeekend - counted;
+  // M12, a warning: at least `minWeekendShifts` shifts of any code on the Saturdays and Sundays of
+  // the month, WARNING for each one short. The minimum is the same for everyone: neither leave nor
+  // a maximum of 12-hour shifts lowers it. The finding names no day.
+  const { minWeekendShifts } = settings;
+  const weekendShort = minWeekendShifts - stats.weekend;
   if (weekendShort > 0) {
-    score += WEEKEND_SHORT * weekendShort;
-    units++;
+    score += WARNING * weekendShort;
     if (sink !== undefined) {
-      const message = `${weekendShifts(counted)} (min. ${minWeekend})`;
-      report(sink, 'M12', p, [], message, WEEKEND_SHORT * weekendShort);
+      const message = `víkendových směn: ${stats.weekend} (min. ${minWeekendShifts})`;
+      reportWarning(sink, 'M12', p, [], message, WARNING * weekendShort);
     }
   }
 

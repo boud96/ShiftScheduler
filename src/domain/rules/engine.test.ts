@@ -32,11 +32,13 @@ describe('PersonStats', () => {
       twelve: 3,
       claimedTwelve: 0, // nothing is pinned
       nights: 2, // N12 and N
+      weekend: 2, // R12 on Sat 2 and Sun 3 Jan
       perShift: [1, 1, 1, 1, 1], // R1, R2, O20, O, N
       // N12 -> R12 leaves no rest (M2), 72 h is below the FPD of 157.5 h (M6), Thu 31 Dec to Fri
-      // 8 Jan are 9 days in a row, 3 over the maximum (M9), and the windows of 7 days from Fri 1
-      // and Sat 2 Jan hold no rest of 35 h (M11)
-      mustUnits: 1 + 1 + 3 + 2,
+      // 8 Jan are 9 days in a row, 3 over the maximum (M9), the windows of 7 days from Fri 1
+      // and Sat 2 Jan hold no rest of 35 h (M11), and the nights of 31 Dec and 1 Jan are followed
+      // by no day off (W4c)
+      mustUnits: 1 + 1 + 3 + 2 + 1,
     });
   });
   it('does not count the previous month, though it holds 12-hour shifts', () => {
@@ -118,13 +120,14 @@ describe('evaluatePerson', () => {
       evaluatePerson(t, p, row, (f) => found.push(f));
       return found;
     };
-    const mustsOf = (p: number) =>
-      findingsOf(p).filter((f) => f.severity === 'must').map((f) => f.rule).sort();
-    // everyone is short of FPD (M6) and of the weekend minimum (M12) with a single night
-    expect(mustsOf(0)).toEqual(['M12', 'M6']);
-    expect(mustsOf(1)).toEqual(['M12', 'M6']);
-    expect(mustsOf(2)).toEqual(['M12', 'M6']);
-    expect(evaluatePerson(t, 2, row).stats.mustUnits).toBe(2);
+    const rulesOf = (p: number, severity: Finding['severity']) =>
+      findingsOf(p).filter((f) => f.severity === severity).map((f) => f.rule).sort();
+    // everyone is short of FPD (M6), and of the weekend minimum (M12, a warning), with a single
+    // night
+    for (const p of [0, 1, 2]) {
+      expect([rulesOf(p, 'must'), rulesOf(p, 'warning')]).toEqual([['M6'], ['M12']]);
+    }
+    expect(evaluatePerson(t, 2, row).stats.mustUnits).toBe(1);
   });
   it('measures person p against the FPD of person p', () => {
     const t = ctxFor('2027-02', [{}, { activeFrom: '2027-02-15' }]); // FPD 150 h and 75 h
@@ -140,14 +143,15 @@ describe('evaluatePerson', () => {
 });
 
 describe('the sink', () => {
-  // M2 (O -> R1), M6 and, with no weekend shift, M12
+  // M2 (O -> R1), M6 and, with no weekend shift, M12 (a warning)
   const row = rowsOf(c, ['O R1 -'])[0];
   it('gets every finding of a person, and changes neither the score nor the stats', () => {
     const seen: Finding[] = [];
     const withSink = evaluatePerson(c, 0, row, (f) => seen.push(f));
     expect(withSink).toEqual(evaluatePerson(c, 0, row));
     const musts = seen.filter((f) => f.severity === 'must');
-    expect(musts.map((f) => f.rule).sort()).toEqual(['M12', 'M2', 'M6']);
+    expect(musts.map((f) => f.rule).sort()).toEqual(['M2', 'M6']);
+    expect(seen.filter((f) => f.severity === 'warning').map((f) => f.rule)).toEqual(['M12']);
   });
   it('gets every finding of a day, and changes nothing else', () => {
     const t = ctxFor('2027-02', 2);
@@ -208,19 +212,22 @@ describe('evaluateMonth', () => {
     const musts = ev.findings.filter((f) => f.severity === 'must');
     const keys = musts.map(first);
     expect(keys).toEqual([...keys].sort((a, b) => a - b));
-    // (the second person has no weekend shift either: M12, after M6 in the person's own order)
-    expect(musts.slice(-3).map((f) => [f.rule, f.person]))
-      .toEqual([['M6', 0], ['M6', 1], ['M12', 1]]);
+    expect(musts.slice(-2).map((f) => [f.rule, f.person])).toEqual([['M6', 0], ['M6', 1]]);
+    // the second person has no weekend shift either: M12, a warning, after every must
+    expect(ev.findings.filter((f) => f.severity === 'warning').map((f) => [f.rule, f.person]))
+      .toEqual([['M12', 1]]);
   });
   it('scores what it lists: with the wishes off, the score is the sum of the penalties', () => {
     const t = ctxFor('2027-02', [{}, {}, {}], { wishLevels: noWishes() });
     const ev = run(t, rowsOf(t, [
-      'R1 N - N', // M4 on Wed, no weekend shift: M12
+      'R1 N - N', // a single day off after the night of Tue: W4c; no weekend shift: M12
       `${five} | - - R12 R12`, // R12 on weekdays: M1 on those days
-      'O R1 R12 - - - N12 N | N DOV', // M2, M4
+      'O R1 R12 - - - N12 N | N DOV', // M2, M4; a single weekend shift: M12
     ]));
     const musts = ev.findings.filter((f) => f.severity === 'must');
-    expect(new Set(musts.map((f) => f.rule))).toEqual(new Set(['M1', 'M2', 'M4', 'M6', 'M12']));
+    expect(new Set(musts.map((f) => f.rule))).toEqual(new Set(['M1', 'M2', 'M4', 'M6', 'W4c']));
+    const warnings = ev.findings.filter((f) => f.severity === 'warning');
+    expect(warnings.map((f) => [f.rule, f.person])).toEqual([['M12', 0], ['M12', 2]]);
     expect(ev.score).toBeCloseTo(ev.findings.reduce((sum, f) => sum + f.penalty, 0), 3);
   });
 });

@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { ctxFor, noWishes, rowsOf, run, rules } from '../../test/rulekit';
+import { brief, ctxFor, noWishes, rowsOf, run, rules } from '../../test/rulekit';
 import type { PersonPatch } from '../../test/rulekit';
 import { buildMonthGrid } from '../context';
 import type { MonthContext } from '../context';
 import { defaultSettings, newAppData } from '../defaults';
 import type { CodeName, Settings } from '../types';
 import { evaluateMonth } from './evaluate';
-import { BELOW_FPD, GAP, HARD, WEEKEND_SHORT } from './weights';
+import type { RuleId } from './types';
+import { BELOW_FPD, GAP, HARD, WARNING } from './weights';
 const c = ctxFor('2027-02', 1);
 const n = (strip: string, id: Parameters<typeof rules>[1], tail?: string) =>
   rules(run(c, rowsOf(c, [strip], tail ? [tail] : [])), id).length;
@@ -199,8 +200,8 @@ describe('M1 in detail', () => {
 
 // An exact score is the score of the musts alone only with the wishes off. At their default levels
 // a wish adds its own penalty, and the global wishes add a term of their own. The weekend minimum
-// (M12) is switched off in these contexts too: it is tested apart, and would add a unit and a score
-// for the weekend shifts that a person has not got.
+// (M12) is switched off in these contexts too: it is tested apart, and would add WARNING to the
+// score for each weekend shift that a person has not got.
 describe('must units and scores', () => {
   const k = ctxFor('2027-02', 1, {
     coverage: noCoverage, wishLevels: noWishes(), minWeekendShifts: 0,
@@ -357,10 +358,10 @@ describe('the day after the month', () => {
   });
 });
 
-// Phase 1.1: the weekend minimum (M12), a person's own maximum of 12-hour shifts, and the claimed
-// holiday shifts, which are extra. February 2027 starts on a Monday, so its weekends
-// are days 5-6, 12-13, 19-20 and 26-27 (counted from 0). January 2027 starts on Friday 1 Jan, a
-// public holiday: day 0 is a holiday and its weekends are days 1-2, 8-9, 15-16, 22-23 and 29-30.
+// The weekend minimum (M12), and the claimed holiday shifts of Phase 1.1, which the stats count
+// apart. February 2027 starts on a Monday, so its weekends are days 5-6, 12-13, 19-20 and 26-27
+// (counted from 0). January 2027 starts on Friday 1 Jan, a public holiday: day 0 is a holiday and
+// its weekends are days 1-2, 8-9, 15-16, 22-23 and 29-30.
 
 /** A strip with the codes of `shifts` (a day counted from 0, and its code), nothing elsewhere. */
 const strip = (shifts: Record<number, string>): string => {
@@ -382,12 +383,19 @@ const plainJan = ctxFor('2027-01', 1);
 const found = (ctx: MonthContext, id: Parameters<typeof rules>[1], ...strips: string[]) =>
   rules(run(ctx, rowsOf(ctx, strips)), id);
 
-describe('weekend minimum and claimed holidays', () => {
-  it('the weekend minimum', () => {
-    expect(found(c, 'M12', r12(5))).toMatchObject([{ rule: 'M12', penalty: WEEKEND_SHORT }]);
-    expect(found(c, 'M12', r12(5, 6))).toEqual([]);
-    // a claimed holiday does not count: 1 Jan and Sat 2 Jan are one weekend shift
-    expect(found(claimedJan, 'M12', r12(0, 1))).toMatchObject([{ penalty: WEEKEND_SHORT }]);
+describe('M12, a warning', () => {
+  const two = ctxFor('2027-02', 1, { minWeekendShifts: 2 });
+  const of = (k: MonthContext, s: string, id: RuleId) => brief(run(k, rowsOf(k, [s])), id);
+
+  it.each([
+    ['- - - - - R1', 'víkendových směn: 1 (min. 2)'], // a weekday shift on Sat 6 counts
+    ['- - - - - R1 N', null], // and so does a night on Sun 7
+    // leave lowers nothing
+    ['- - - - - R12 - | - - - - - DOV DOV | - - - - - DOV DOV', 'víkendových směn: 1 (min. 2)'],
+  ])('M12 counts any code on a Saturday or a Sunday: %s', (strip, message) => {
+    expect(of(two, strip, 'M12')).toEqual(
+      message === null ? [] : [{ severity: 'warning', penalty: WARNING, days: [], message }],
+    );
   });
 });
 
@@ -403,128 +411,84 @@ describe('a claimed holiday shift is extra, in detail', () => {
 });
 
 describe('M12 in detail', () => {
-  it('is broken by one weekend shift: WEEKEND_SHORT, no days, the count in the text', () => {
+  it('is a warning for one weekend shift: WARNING, no days, the count in the text', () => {
     expect(found(c, 'M12', r12(5))).toEqual([{
-      rule: 'M12', severity: 'must', person: 0, days: [],
-      message: '1 víkendová směna (min. 2)', penalty: WEEKEND_SHORT,
+      rule: 'M12', severity: 'warning', person: 0, days: [],
+      message: 'víkendových směn: 1 (min. 2)', penalty: WARNING,
     }]);
   });
-  it('asks WEEKEND_SHORT for each shift short: none at all is two short', () => {
+  it('asks WARNING for each shift short: none at all is two short', () => {
     expect(found(c, 'M12')).toEqual([{
-      rule: 'M12', severity: 'must', person: 0, days: [],
-      message: '0 víkendových směn (min. 2)', penalty: 2 * WEEKEND_SHORT,
+      rule: 'M12', severity: 'warning', person: 0, days: [],
+      message: 'víkendových směn: 0 (min. 2)', penalty: 2 * WARNING,
     }]);
   });
-  it('is met by two weekend shifts, R12 or N12, on any weekends, and by more', () => {
+  it('is met by two weekend shifts of any code, on any weekends, and by more', () => {
     expect(found(c, 'M12', r12(5, 6))).toEqual([]);
     expect(found(c, 'M12', r12(5, 19))).toEqual([]);
     expect(found(c, 'M12', strip({ 5: 'N12', 12: 'R12' }))).toEqual([]);
+    expect(found(c, 'M12', strip({ 12: 'O', 26: 'R2' }))).toEqual([]);
     expect(found(c, 'M12', r12(5, 6, 12, 13))).toEqual([]);
   });
-  it('takes a weekday shift for no weekend shift', () => {
+  it('takes a shift on a weekday for no weekend shift, whatever its code', () => {
     expect(found(c, 'M12', 'R1 R1 R1 R1 R1')).toHaveLength(1);
+    expect(found(c, 'M12', strip({ 0: 'R12', 1: 'N12', 5: 'R12' })).map((f) => f.message))
+      .toEqual(['víkendových směn: 1 (min. 2)']);
   });
-  it('counts a holiday on a weekday as a weekend shift, unless it is claimed', () => {
-    // Fri 1 Jan is a public holiday: with Sat 2 Jan it makes two
-    expect(found(plainJan, 'M12', r12(0, 1))).toEqual([]);
-    // pinned, it is claimed and counts toward nothing: one weekend shift is left
-    expect(found(claimedJan, 'M12', r12(0, 1))).toEqual([{
-      rule: 'M12', severity: 'must', person: 0, days: [],
-      message: '1 víkendová směna (min. 2)', penalty: WEEKEND_SHORT,
-    }]);
-    // and a claimed shift on top of two weekend shifts changes nothing
-    expect(found(claimedJan, 'M12', r12(0, 1, 2))).toEqual([]);
+  it("counts the day of the week, whatever the day's type", () => {
+    // Sat 6 switched to a weekday, and Mon 8 to a 12-hour day
+    const dayTypeOverrides = { '2027-02-06': 'weekday', '2027-02-08': 'twelve' } as const;
+    const switched = ctxFor('2027-02', 1, { dayTypeOverrides });
+    expect(found(switched, 'M12', strip({ 5: 'R1', 6: 'R12' }))).toEqual([]);
+    expect(found(switched, 'M12', strip({ 5: 'R1', 7: 'R12' })).map((f) => f.message))
+      .toEqual(['víkendových směn: 1 (min. 2)']);
+  });
+  it('counts a claimed holiday shift on a weekend day like any other', () => {
+    // Sat 8 May 2027 is a public holiday: its R12, pinned, is claimed, and counts all the same
+    const may = ctxFor('2027-05', [{ pinned: { '2027-05-08': 'R12' } }]);
+    expect(may.people[0].claimed[may.first + 7]).toBe(1);
+    expect(found(may, 'M12', strip({ 7: 'R12', 8: 'R12' }))).toEqual([]);
+  });
+  it('counts the shifts on the Saturdays and Sundays of the month in the stats', () => {
+    // R1 on Mon 1, Sat 6 and Sun 7 (N), DOV on Sat 13, x on Sun 14, N12 on Sat 20
+    const month = strip({ 0: 'R1', 5: 'R1', 6: 'N', 12: 'DOV', 13: 'x', 19: 'N12' });
+    expect(run(c, rowsOf(c, [month])).persons[0].weekend).toBe(3);
   });
   it('follows the minimum in the settings and quotes it', () => {
     const three = ctxFor('2027-02', 1, { minWeekendShifts: 3 });
     expect(found(three, 'M12', r12(5, 6))).toEqual([{
-      rule: 'M12', severity: 'must', person: 0, days: [],
-      message: '2 víkendové směny (min. 3)', penalty: WEEKEND_SHORT,
+      rule: 'M12', severity: 'warning', person: 0, days: [],
+      message: 'víkendových směn: 2 (min. 3)', penalty: WARNING,
     }]);
     expect(found(ctxFor('2027-02', 1, { minWeekendShifts: 0 }), 'M12')).toEqual([]);
   });
   it('is asked of everyone, also of someone who joins in the month', () => {
     const joiner = ctxFor('2027-02', [{ activeFrom: '2027-02-15' }]);
-    expect(found(joiner, 'M12').map((f) => f.penalty)).toEqual([2 * WEEKEND_SHORT]);
+    expect(found(joiner, 'M12').map((f) => f.penalty)).toEqual([2 * WARNING]);
+  });
+  it('asks no less of someone whose maximum of 12-hour shifts is below the minimum', () => {
+    // Phase 1.1 lowered the minimum to such a maximum (its R31); that went with M5
+    const capped = ctxFor('2027-02', [{ maxTwelve: 0 }, {}], { maxTwelvePerMonth: 1 });
+    const ev = run(capped, rowsOf(capped, ['', r12(5)]));
+    expect(rules(ev, 'M12').map((f) => [f.person, f.message]))
+      .toEqual([[0, 'víkendových směn: 0 (min. 2)'], [1, 'víkendových směn: 1 (min. 2)']]);
   });
   it('is judged for each person on their own', () => {
     const two = ctxFor('2027-02', 2);
     expect(found(two, 'M12', r12(5, 6)).map((f) => [f.person, f.penalty]))
-      .toEqual([[1, 2 * WEEKEND_SHORT]]);
+      .toEqual([[1, 2 * WARNING]]);
   });
   it('counts the shifts of the month only', () => {
     const withTail = run(c, rowsOf(c, [r12(5)], ['R12 R12 R12 R12 R12 R12 R12']));
     expect(rules(withTail, 'M12')).toHaveLength(1);
   });
-  it('is one must unit, however many shifts are short', () => {
+  it('is no must unit, however many shifts are short', () => {
     const k = bare([{}]);
     const none = run(k, rowsOf(k, []));
-    expect([none.persons[0].mustUnits, none.mustUnits, none.score])
-      .toEqual([1, 1, 2 * WEEKEND_SHORT]);
+    expect([none.persons[0].mustUnits, none.mustUnits, none.score]).toEqual([0, 0, 2 * WARNING]);
     const one = run(k, rowsOf(k, [r12(5)]));
-    expect([one.persons[0].mustUnits, one.mustUnits, one.score]).toEqual([1, 1, WEEKEND_SHORT]);
+    expect([one.persons[0].mustUnits, one.mustUnits, one.score]).toEqual([0, 0, WARNING]);
     const met = run(k, rowsOf(k, [r12(5, 6)]));
     expect([met.persons[0].mustUnits, met.mustUnits, met.score]).toEqual([0, 0, 0]);
   });
 });
-
-// R31 of Phase 1.1 (see its notes): the HARD maximum of 12-hour shifts wins over the minimum of
-// weekend shifts, so a person is never asked for more weekend shifts than they may work 12-hour
-// shifts. February 2027: its weekends are days 5-6, 12-13, 19-20 and 26-27 (counted from 0), and
-// the minimum is 2.
-describe("M12 against a person's own maximum of 12-hour shifts", () => {
-  const m12 = (maxTwelve: number | null, ...strips: string[]) =>
-    found(ctxFor('2027-02', [{ maxTwelve }]), 'M12', ...strips);
-
-  it('asks nothing of a person whose maximum is 0, who has no weekend shift', () => {
-    expect(m12(0)).toEqual([]);
-  });
-  it('asks nothing more than the maximum: 1 weekend shift meets a maximum of 1', () => {
-    expect(m12(1, r12(5))).toEqual([]);
-  });
-  it('asks the maximum, and quotes it, when that is below the minimum', () => {
-    expect(m12(1)).toEqual([{
-      rule: 'M12', severity: 'must', person: 0, days: [],
-      message: '0 víkendových směn (min. 1)', penalty: WEEKEND_SHORT,
-    }]);
-    expect(m12(1, 'R1')[0].penalty).toBe(WEEKEND_SHORT); // and a shift on a weekday is none
-  });
-  it('asks the minimum of a person whose maximum is above it', () => {
-    expect(m12(3, r12(5))).toEqual([{
-      rule: 'M12', severity: 'must', person: 0, days: [],
-      message: '1 víkendová směna (min. 2)', penalty: WEEKEND_SHORT,
-    }]);
-    expect(m12(3, r12(5, 6))).toEqual([]);
-    expect(m12(2, r12(5))[0].message).toBe('1 víkendová směna (min. 2)'); // a maximum of 2 too
-  });
-  it('asks the minimum when the person has no maximum of their own, and the general is above', () => {
-    expect(m12(null, r12(5))[0].message).toBe('1 víkendová směna (min. 2)');
-    expect(m12(null, r12(5, 6))).toEqual([]);
-  });
-  it('holds everyone to a general maximum below the minimum', () => {
-    const k = ctxFor('2027-02', 3, { maxTwelvePerMonth: 1 }); // the minimum stays 2
-    // the first has 1 weekend shift, the second none, the third is over the maximum with 2
-    const ev = run(k, rowsOf(k, [r12(5), '', r12(5, 6)]));
-    expect(rules(ev, 'M12').map((f) => [f.person, f.message])).toEqual([
-      [1, '0 víkendových směn (min. 1)'],
-    ]);
-  });
-  it("follows the person's own maximum, not the general one, when both are set", () => {
-    const k = ctxFor('2027-02', [{ maxTwelve: 3 }, { maxTwelve: null }], { maxTwelvePerMonth: 1 });
-    const ev = run(k, rowsOf(k, [r12(5), r12(5)]));
-    // The first may work 3, so the minimum of 2 stands. The second is held to the general maximum
-    // of 1, and has met it.
-    expect(rules(ev, 'M12').map((f) => [f.person, f.message])).toEqual([
-      [0, '1 víkendová směna (min. 2)'],
-    ]);
-  });
-  it('is no unit and no score for a person who has met the lowered minimum', () => {
-    const k = bare([{ maxTwelve: 1 }]);
-    const met = run(k, rowsOf(k, [r12(5)]));
-    expect([met.persons[0].mustUnits, met.mustUnits, met.score]).toEqual([0, 0, 0]);
-    const none = run(k, rowsOf(k, []));
-    expect([none.persons[0].mustUnits, none.mustUnits, none.score])
-      .toEqual([1, 1, WEEKEND_SHORT]);
-  });
-});
-

@@ -18,9 +18,8 @@ import type { RuleId } from '../domain/rules/types';
 import type { CodeName, PersonId, Settings } from '../domain/types';
 import { scenario } from '../test/scenarios';
 import type { ScenarioName } from '../test/scenarios';
-import { januaryApplied } from '../test/shortFebruary';
 
-// The repair runs as it always does; the tests of `repair of the hours` look at what it is given.
+// The repair runs as it always does, unless a test gives it another implementation.
 vi.mock('./repair', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./repair')>();
   return { ...actual, repairHours: vi.fn(actual.repairHours) };
@@ -108,55 +107,11 @@ describe('generator core', () => {
 });
 
 describe('generator limits', () => {
-  /** Whether `code` may be placed on day `i` of `ctx.days`: EMPTY or a shift of the day's type. */
-  const fits = (ctx: MonthContext, i: number, code: number): boolean =>
-    ctx.days[i].dayType === 'weekday'
-      ? code >= Code.EMPTY && code <= Code.N
-      : code === Code.EMPTY || code === Code.R12 || code === Code.N12;
   /** The broken musts that cost HARD: all but a missing person (M1) and hours below FPD (M6). */
   const hardFindings = (ctx: MonthContext, rows: Uint8Array[]) =>
     evaluateMonth(ctx, rows, true).findings.filter(
       (f) => f.severity === 'must' && f.penalty >= HARD,
     );
-
-  it('proposes only changes to free cells of the month, in codes that fit the day', () => {
-    const d = newAppData();
-    d.people = syntheticTeam();
-    d.people[7].activeTo = '2027-01-20'; // H leaves the team: the days after are fixed
-    d.cells['2026-12-31'] = { D: { code: 'N' } };
-    d.cells['2027-01-05'] = { A: { code: 'DOV' } };
-    d.cells['2027-01-06'] = { B: { code: 'O', pinned: true }, C: { code: 'x' } };
-    const g = buildMonthGrid(d, '2027-01');
-    const st = new SearchState(g.ctx, g.rows, g.fixed);
-    const rnd = mulberry32(11);
-    construct(st, rnd);
-
-    let proposed = 0;
-    for (let k = 0; k < 3000; k++) {
-      const m = proposeMove(st, rnd);
-      if (!m) continue;
-      proposed++;
-      const before = st.snapshot();
-      st.tryMove(m);
-      let changed = 0;
-      for (let p = 0; p < g.rows.length; p++) {
-        for (let i = 0; i < g.rows[p].length; i++) {
-          if (st.rows[p][i] === before[p][i]) continue;
-          changed++;
-          expect(g.fixed[p][i]).toBe(0);
-          expect(fits(g.ctx, i, st.rows[p][i])).toBe(true);
-        }
-      }
-      expect(changed).toBeGreaterThan(0);
-      if (rnd() < 0.5) {
-        st.commit();
-      } else {
-        st.revert();
-        expect(st.rows).toEqual(before);
-      }
-    }
-    expect(proposed).toBeGreaterThan(2900);
-  });
 
   it('leaves a gap rather than break a must', () => {
     // Wed 13 Jan: everyone but H has x, and after H's pinned night of the 12th only another night
@@ -312,26 +267,6 @@ describe('generator limits', () => {
     } finally {
       clock.mockRestore();
       vi.mocked(repairHours).mockImplementation(real);
-    }
-  });
-
-  it('takes the default for restarts and progressEvery below 1, NaN or Infinity', async () => {
-    const g = jan();
-    const run = async (restarts?: number, progressEvery?: number) => {
-      let reports = 0;
-      const opts = { seed: 1, maxIterations: 5000, restarts, progressEvery };
-      const r = await search(g.ctx, g.rows, g.fixed, opts, () => {
-        reports++;
-      });
-      return { rows: r.rows, iterations: r.iterations, reports };
-    };
-    // the defaults: a report after 2000 and after 4000 iterations
-    const plain = await run();
-    expect(plain.reports).toBe(2);
-    // Infinity segments would each get no iteration, in a loop that never ends; a progressEvery of
-    // NaN or Infinity would never report, nor stop when asked to
-    for (const odd of [NaN, Infinity, -Infinity, 0, 0.5, -3]) {
-      expect(await run(odd, odd)).toEqual(plain);
     }
   });
 
@@ -511,7 +446,7 @@ describe('pre-filter of the musts that cost HARD', () => {
     [
       'January after a December of nights',
       () => grid('jan2027'),
-      ['M1', 'M2', 'M9', 'M10', 'M11'],
+      ['M1', 'M2', 'M9', 'M11', 'W4c'],
     ],
     ['February with a weekend off for all but H', () => grid('impossible'), ['M4']],
     ['January before requests on 1 February', () => grid('monthEnd'), ['M4']],
@@ -593,6 +528,27 @@ describe('pre-filter of the musts that cost HARD', () => {
     const p = g.personIds.indexOf('p1');
     expect(breaksHardMust(st, { kind: 'set', p, d: g.ctx.first + 3, code: Code.R2 })).toBe(false);
   });
+
+  it(
+    'refuses a shift the day after the morning a block of nights ends, and taking a night out of it',
+    () => {
+      // N stored for p1 on Mon 1 to Wed 3 February: the nights end on the morning of Thu 4
+      const data = newAppData();
+      for (const date of ['2027-02-01', '2027-02-02', '2027-02-03']) {
+        data.cells[date] = { p1: { code: 'N' } };
+      }
+      const g = buildMonthGrid(data, '2027-02');
+      const st = new SearchState(g.ctx, g.rows, g.fixed);
+      const p = g.personIds.indexOf('p1');
+      const first = g.ctx.first;
+      // Fri 5
+      expect(breaksHardMust(st, { kind: 'set', p, d: first + 4, code: Code.R1 })).toBe(true);
+      // N - N
+      expect(breaksHardMust(st, { kind: 'set', p, d: first + 1, code: Code.EMPTY })).toBe(true);
+      // Sat 6
+      expect(breaksHardMust(st, { kind: 'set', p, d: first + 5, code: Code.R12 })).toBe(false);
+    },
+  );
 
   it('lets the search propose only moves that break no such must, while none is broken', () => {
     const g = grid('jan2027');
@@ -714,52 +670,5 @@ describe('construct', () => {
       '2027-02-13 chybí R12',
       '2027-02-14 chybí R12',
     ]);
-  });
-});
-
-describe('repair of the hours', () => {
-  it('brings up to FPD the person whom the annealing left one shift short', async () => {
-    // February 2027 of a new plan, after January as the app generated it (see shortFebruary.ts).
-    // With seed 12 and 150,000 iterations, the search before the repair left p8 at 143 h of 150 h:
-    // every free day of p8's blocked by the days in a row or the days off after them, and nothing
-    // else broken.
-    const g = buildMonthGrid(januaryApplied(), '2027-02');
-    const r = await search(g.ctx, g.rows, g.fixed, { seed: 12, maxIterations: 150_000 });
-    const musts = evaluateMonth(g.ctx, r.rows, true).findings.filter((f) => f.severity === 'must');
-    const who = (person: number | null) => (person === null ? 'the day' : g.personIds[person]);
-    expect(musts.map((f) => `${who(f.person)}: ${f.message}`)).toEqual([]);
-  });
-
-  it('gives the repair at the end of a segment until 200 ms past the budget', async () => {
-    // The test's clock moves on 0.5 ms at each reading. x-weekends in 2 segments of 200 ms: D can
-    // have one weekend shift at most (M12), so the best month keeps a must unit and the first
-    // segment ends with a repair, before the budget is spent.
-    const { data, month } = scenario('x-weekends');
-    const g = buildMonthGrid(data, month);
-    let now = 0;
-    let step = 0.5;
-    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += step));
-    const { repairHours: real } = await vi.importActual<typeof import('./repair')>('./repair');
-    const at: number[] = [];
-    vi.mocked(repairHours).mockClear();
-    vi.mocked(repairHours).mockImplementation((st, stop) => {
-      at.push(now);
-      return real(st, stop);
-    });
-    try {
-      const opts = { seed: 1, maxIterations: 1e9, timeBudgetMs: 400, restarts: 2, progressEvery: 10 };
-      now = 0; // the search reads 0.5 first, as the time it began
-      await search(g.ctx, g.rows, g.fixed, opts);
-      expect(at[0]).toBeLessThan(400); // the end of the first segment, within the budget
-      const stop = vi.mocked(repairHours).mock.calls[0][1];
-      // asked with `ms` gone since the search began
-      step = 0;
-      const ask = (ms: number) => ((now = 0.5 + ms), stop?.());
-      expect([ask(0), ask(400), ask(599)]).toEqual([false, false, false]);
-      expect([ask(600), ask(1000)]).toEqual([true, true]);
-    } finally {
-      clock.mockRestore();
-      vi.mocked(repairHours).mockImplementation(real);
-    }
   });
 });

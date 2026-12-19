@@ -30,7 +30,7 @@ export function defaultSettings(): Settings {
     weeklyRestHours: 35,
     maxTwelvePerMonth: 3,
     twelveTarget: 2,
-    wishLevels: { W1: 3, W4b: 3, W4c: 3 },
+    wishLevels: { W1: 3, W4b: 3 },
     dayTypeOverrides: {},
     fairnessWindowMonths: 6,
     festiveDays: ['12-24', '12-25', '12-26', '12-31', '01-01'],

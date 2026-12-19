@@ -60,7 +60,7 @@ describe('rulekit.rowsOf', () => {
 describe('buildMonthGrid in detail', () => {
   it('lays out the context: tail, then month, with weights and one row per person', () => {
     const data = newAppData();
-    data.settings.wishLevels.W4c = 5;
+    data.settings.wishLevels.W4b = 5;
     const before = structuredClone(data);
     const g = buildMonthGrid(data, '2027-01');
     const { ctx } = g;
@@ -71,7 +71,7 @@ describe('buildMonthGrid in detail', () => {
     expect(ctx.days.map((d) => d.inMonth)).toEqual([...Array(7).fill(false), ...Array(31).fill(true)]);
     expect(ctx.settings).toBe(data.settings);
     expect(ctx.weights).toEqual(effectiveWeights(data.settings.wishLevels));
-    expect(ctx.weights.W4c).toBe(BASE_WEIGHTS.W4c * 4); // level 5 counts four times
+    expect(ctx.weights.W4b).toBe(BASE_WEIGHTS.W4b * 4); // level 5 counts four times
     expect(g.personIds).toEqual(data.people.map((p) => p.id));
     expect(ctx.people.map((p) => p.id)).toEqual(g.personIds);
     expect(ctx.people[2].prefs).toEqual(data.people[2].prefs);
@@ -283,19 +283,10 @@ describe('the last shift before the tail', () => {
   });
 });
 
-describe('the limit and the claimed holidays of each person', () => {
+describe('the claimed holidays of each person', () => {
   const peopleOf = (data: AppData, month = '2027-01') => buildMonthGrid(data, month).ctx.people;
   /** The indexes at which a mask holds 1. */
   const marked = (mask: Uint8Array) => Array.from(mask).flatMap((v, i) => (v === 1 ? [i] : []));
-
-  it('resolves maxTwelve from the person, else the settings', () => {
-    const data = newAppData();
-    data.people[0].maxTwelve = 5;
-    data.people[1].maxTwelve = 0; // a limit of its own: no 12-hour shifts at all
-    expect(peopleOf(data).map((p) => p.maxTwelve)).toEqual([5, 0, 3, 3, 3, 3, 3, 3]);
-    data.settings.maxTwelvePerMonth = 4;
-    expect(peopleOf(data).map((p) => p.maxTwelve)).toEqual([5, 0, 4, 4, 4, 4, 4, 4]);
-  });
 
   it('marks claimed holiday shifts', () => {
     const data = newAppData();
