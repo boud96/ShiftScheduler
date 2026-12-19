@@ -145,6 +145,7 @@ Each layer is stored on the cell, next to its code *(builder's call on the shape
 
 - **P, overtime.** `Přesčas…` opens a form with `od` (from) and `do` (to), in steps of 15 minutes, on a shift only.
   - It may not overlap its shift: it lies before the shift's start or after its end. For a night, a morning time is the morning the night ends *(builder's call on the exact rule)*.
+  - *(My call)* A P keeps its side of the shift. A change of code never moves it from before the shift to after it, or the other way round; if it no longer fits on its side, it goes.
   - Its hours count toward the month's hours (§4.3.6), and it counts as work in M2 and M11.
   - The cell shows `P` in its top-right corner, and the time in its title.
 - **HO, home office.** `Home office…` offers `Celá směna` (The whole shift), `1. polovina` (First half) and `2. polovina` (Second half), on a shift only. It changes no hours and no rule. The cell shows `HO` in its bottom-right corner, and the part in its title.
@@ -164,6 +165,7 @@ Each layer is stored on the cell, next to its code *(builder's call on the shape
 - *(My call on the place)* A panel below `Kontrola`, which stays right under the grid: one line per person in the month, in the team's order. Each line has the name, then R1, R2, O20, O and N from the rating 5 (likes most) down to 1 (likes least), each with its rating; shifts without a rating come last, with none. For example: `Operátor A: O 5 · R2 4 · R1 3 · O20 2 · N 1`.
 - It only reads; the ratings are edited on the `Tým` card, as today.
 - `Kontrola` and the panel each fold with a toggle in their heading. The browser remembers each, like the counts' toggle. *(My call)* Both are open until folded.
+- *(My call)* Folded, `Kontrola` still shows its summary `Musí: N · Upozornění: M` in its heading, so a broken must never drops out of sight.
 
 ### 4.9 Tým and Pravidla
 
@@ -257,6 +259,7 @@ Lines that stay as today: M1 `chybí R1`, M4, M6, M9, M11, W1 `přesčas 4,5 h` 
   - The reducer's layers when the code changes or is cleared; the menu's items on a weekday and a 12-hour day.
 - **Browser.** Every code from the menu on both kinds of day; Lékař as a whole day and as part of a shift; P, HO and a note set, shown and removed; the day-type switch; the counts, the panel and `Kontrola` folded, and still folded after a reload; NEM, OP, `L` and the four markers in the contrast walk.
 - **Retired:** `plan-january.spec.ts`, `plan-quarter.spec.ts`, `stop.spec.ts`, `limit-box.spec.ts` (its limit boxes go), `generate.test.tsx`, `generator/scenarios.test.ts` and the sweep, the pin tests, and the tests of deleted rules. The mechanics' tests in `search.test.ts` and `repair.test.ts` stay while they hold.
+- *(My call)* A mechanics test that fixes cells with pins fixes them with `x`, an absence or the fixed cells of its context instead. The rest pre-filter's tests that assume it matches M2 exactly are narrowed or retired: the filter keeps 11 h, while M2 now lets a made-up rest of 8–11 h pass as a warning.
 
 ## 9. Left to the builder
 
@@ -264,4 +267,5 @@ Lines that stay as today: M1 `chybí R1`, M4, M6, M9, M11, W1 `přesčas 4,5 h` 
 - The data shape of the layers and of `L`'s hours, and the migration code.
 - P's exact time rules around nights and the month's edges; M2 when the next rest lies beyond the stored days.
 - The look of the toggles, the panel, the day-header menu and the markers.
-- The order of the work, in the plan.
+- The order of the work, in the plan. The *(my call)* items that make a task of their own (the month status, the day-header menu, `wishLevels`, Lékař in M4, the holidays in M12) come late, so that a change after the user's review costs one task.
+- Not the builder's: the version and the tag of the release, which are the user's after the merge.
