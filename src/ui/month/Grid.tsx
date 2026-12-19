@@ -122,25 +122,29 @@ const COUNT_CODES = [Code.R1, Code.R2, Code.O20, Code.O, Code.N, Code.R12, Code.
  * that is partly in the space lies clear of the column, and one wholly outside it is scrolled in.
  *
  * The widths are measured, and measured again as they change: a long name, the counts folded
- * away, another font. jsdom has no layout and no ResizeObserver, so it gets no padding; every
- * browser the page supports has both.
+ * away, another font. The head's cells of the days are the month's own, so another month, whose
+ * first day is `firstDay`, has them watched anew; each measure reads the cells that are in the head
+ * at the time, not a day that has left it and so has no width. jsdom has no layout and no
+ * ResizeObserver, so it gets no padding; every browser the page supports has both.
  */
-function useStickyPadding(scroller: RefObject<HTMLDivElement | null>) {
+function useStickyPadding(scroller: RefObject<HTMLDivElement | null>, firstDay: ISODate) {
   useEffect(() => {
     const box = scroller.current;
-    const names = box?.querySelector<HTMLElement>('thead .month-person');
-    const totals = box?.querySelector<HTMLElement>('thead .month-totals');
-    const day = box?.querySelector<HTMLElement>('thead .month-day');
-    if (!box || !names || !totals || !day || typeof ResizeObserver === 'undefined') return;
-    const width = (column: HTMLElement) => Math.ceil(column.getBoundingClientRect().width);
-    const columns = [names, totals, day];
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    /** The names, the totals and the first day, in the head. */
+    const columns = () =>
+      ['month-person', 'month-totals', 'month-day'].map((name) =>
+        box.querySelector<HTMLElement>(`thead .${name}`),
+      );
+    const width = (column: HTMLElement | null) =>
+      Math.ceil(column?.getBoundingClientRect().width ?? 0);
     const observer = new ResizeObserver(() => {
-      const [start, end, more] = columns.map(width);
+      const [start, end, more] = columns().map(width);
       box.style.scrollPaddingInline = `${start + more}px ${end + more}px`;
     });
-    for (const column of columns) observer.observe(column, { box: 'border-box' });
+    for (const column of columns()) if (column) observer.observe(column, { box: 'border-box' });
     return () => observer.disconnect();
-  }, [scroller]);
+  }, [scroller, firstDay]);
 }
 
 /** The id of the label of the counts, which names the button that folds them. */
@@ -408,7 +412,7 @@ export function Grid(props: GridProps) {
   };
   const [countsFolded, setCountsFolded] = useRemembered(FOLD_KEYS.counts);
   const scroller = useRef<HTMLDivElement>(null);
-  useStickyPadding(scroller);
+  useStickyPadding(scroller, ctx.days[0].date);
   return (
     <div className="month-grid-scroll" ref={scroller}>
       <table className="month-grid">

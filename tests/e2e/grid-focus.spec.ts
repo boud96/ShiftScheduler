@@ -29,13 +29,14 @@ async function covered(page: Page): Promise<{ id: string; left: number; right: n
 /**
  * Puts the focus on the first cell of the first person's row, Tabs to its last cell, then
  * Shift+Tabs back to the first. Every cell on the way is seen whole, between the names and the
- * totals: a fraction of a pixel is the rounding of the layout.
+ * totals: a fraction of a pixel is the rounding of the layout. `days` is the number of the row's
+ * cells: by default January's 31 and the 7 days of the tail before it.
  */
-async function walkTheRow(page: Page, month: Locator) {
+async function walkTheRow(page: Page, month: Locator, days = 38) {
   const cells = month.locator('[data-testid^="cell-p1-"]');
-  await expect(cells).toHaveCount(38); // the 7 days of the tail, and the 31 of January
-  const forth = Array.from({ length: 37 }, (_, k) => ['Tab', k + 1] as const);
-  const back = Array.from({ length: 37 }, (_, k) => ['Shift+Tab', 36 - k] as const);
+  await expect(cells).toHaveCount(days);
+  const forth = Array.from({ length: days - 1 }, (_, k) => ['Tab', k + 1] as const);
+  const back = Array.from({ length: days - 1 }, (_, k) => ['Shift+Tab', days - 2 - k] as const);
   await cells.first().focus();
   for (const [key, k] of [['', 0] as const, ...forth, ...back]) {
     if (key !== '') await page.keyboard.press(key);
@@ -86,5 +87,18 @@ test('Tab and Shift+Tab along a row keep the focused cell in sight beside a long
   await goToMonth(page, 'Leden 2027');
   const names = await month.getByRole('rowheader', { name }).boundingBox();
   expect(names!.width).toBeGreaterThan(250);
+  await walkTheRow(page, month);
+});
+
+test('Tab and Shift+Tab along a row keep the focused cell in sight in another month', async ({
+  page,
+}) => {
+  // Another month puts other days in the grid's head: the widths are measured on its own days.
+  await open(page);
+  await goToMonth(page, 'Únor 2027');
+  const month = page.getByRole('tabpanel', { name: 'Měsíc', exact: true });
+  await walkTheRow(page, month, 35); // the 7 days of the tail, and the 28 of February
+  await goToMonth(page, 'Leden 2027');
+  await month.getByRole('button', { name: 'Sbalit Počty směn' }).click();
   await walkTheRow(page, month);
 });
