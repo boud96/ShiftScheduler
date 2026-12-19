@@ -68,6 +68,11 @@ function marker(className: string, text: { marker: string; markerName: string })
   );
 }
 
+/** The names of the seven counted shifts, in the order of the counts and of the menu. */
+const COUNT_CODES = [Code.R1, Code.R2, Code.O20, Code.O, Code.N, Code.R12, Code.N12].map(
+  (code) => CODE_NAMES[code],
+);
+
 /** The id of the label of the counts, which names the button that folds them. */
 const COUNTS_LABEL = 'month-counts-label';
 
@@ -290,13 +295,23 @@ export function Grid(props: GridProps) {
               <div className={classes('month-totals-grid', countsFolded && 'folded')}>
                 <span>{totals.hours}</span> <span>{totals.overtime}</span>
                 <span className="month-totals-counts-head">
-                  <span id={COUNTS_LABEL}>{totals.counts}</span>
-                  <FoldButton
-                    folded={countsFolded}
-                    onToggle={() => setCountsFolded(!countsFolded)}
-                    labelId={COUNTS_LABEL}
-                    controls={grid.personIds.map(countsId).join(' ')}
-                  />
+                  {/* The code of each count, over its column: a title reaches neither a keyboard nor a touch screen. */}
+                  {!countsFolded && (
+                    <span className="month-totals-counts month-totals-codes" data-testid="counts-codes">
+                      {COUNT_CODES.map((name) => (
+                        <span key={name}>{name}</span>
+                      ))}
+                    </span>
+                  )}
+                  <span className="month-totals-counts-label">
+                    <span id={COUNTS_LABEL}>{totals.counts}</span>
+                    <FoldButton
+                      folded={countsFolded}
+                      onToggle={() => setCountsFolded(!countsFolded)}
+                      labelId={COUNTS_LABEL}
+                      controls={grid.personIds.map(countsId).join(' ')}
+                    />
+                  </span>
                 </span>
               </div>
             </th>

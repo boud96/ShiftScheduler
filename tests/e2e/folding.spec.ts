@@ -58,3 +58,22 @@ test('Kontrola and the preferences stay folded after a reload', async ({ page })
   await preferences.getByRole('button', { name: 'Rozbalit Preference směn' }).click();
   await expect(preferences.getByRole('listitem')).not.toHaveCount(0);
 });
+
+test('the code of each count stands over its column, and fits it', async ({ page }) => {
+  await page.goto(fileUrl);
+  await page.getByRole('button', { name: 'Začít nový' }).click();
+  await goToMonth(page, 'Leden 2027');
+  const month = page.getByRole('tabpanel', { name: 'Měsíc', exact: true });
+  const codes = month.getByTestId('counts-codes').locator('> span');
+  const counts = month.getByTestId('totals-p1').locator('.month-totals-counts > span');
+  await expect(codes).toHaveText(['R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12']);
+  for (let k = 0; k < 7; k++) {
+    const code = (await codes.nth(k).boundingBox())!;
+    const count = (await counts.nth(k).boundingBox())!;
+    expect(Math.abs(code.x - count.x)).toBeLessThan(1);
+    expect(Math.abs(code.width - count.width)).toBeLessThan(1);
+    // The text fits its column: nothing spills over into the next one.
+    const spill = await codes.nth(k).evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(spill).toBeLessThanOrEqual(0);
+  }
+});

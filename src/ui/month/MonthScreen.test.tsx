@@ -1364,6 +1364,24 @@ describe('the totals of a person', () => {
     expect(localStorage.getItem('shift-scheduler/counts')).toBeNull();
   });
 
+  it('name the seven counts in the head, in the order of the menu, until they are folded', async () => {
+    renderMonth(plan(1));
+    const codes = () => screen.queryByTestId('counts-codes');
+    expect(Array.from(codes()?.children ?? []).map((code) => code.textContent)).toEqual([
+      'R1',
+      'R2',
+      'O20',
+      'O',
+      'N',
+      'R12',
+      'N12',
+    ]);
+    await userEvent.click(screen.getByRole('button', { name: 'Sbalit Počty směn' }));
+    expect(codes()).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Rozbalit Počty směn' }));
+    expect(codes()).not.toBeNull();
+  });
+
   it('name their columns in the head', () => {
     renderMonth(plan(1));
     for (const label of ['Hodiny / FPD', 'Přesčas', 'Počty směn']) {

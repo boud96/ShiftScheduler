@@ -690,15 +690,28 @@ h1 {
 /* The seven counts, one narrow column each; the head holds their label and the fold button. */
 .month-totals-counts {
   display: grid;
-  grid-template-columns: repeat(7, 3ch);
+  grid-template-columns: repeat(7, 3.6ch);
   gap: 0 4px;
 }
 
 .month-totals-counts-head {
   display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-end;
+}
+
+.month-totals-counts-label {
+  display: flex;
   gap: 6px;
   align-items: center;
   justify-content: flex-end;
+}
+
+/* The codes over the counts: the size of the counts below, so that the columns line up. */
+.month-totals-codes {
+  font-size: 0.8rem;
+  text-align: right;
 }
 
 .fold-button {
