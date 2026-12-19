@@ -12,7 +12,8 @@ import type { PersonStats, Sink } from './types';
  * Counts the month days of `row`, the cells of person `p`, into `stats`. The previous month's tail
  * is not counted. A P that fits its shift adds its hours, a whole-day L its own hours (or
  * `absenceHours`). A shift on a day outside the person's time in the team counts like any other. A
- * shift of any code on a Saturday or a Sunday counts in `weekend`, whatever the type of the day.
+ * shift of any code on a Saturday, a Sunday or a public holiday counts in `weekend`, whatever the
+ * type of the day.
  */
 function countMonth(ctx: MonthContext, p: number, row: Uint8Array, stats: PersonStats): void {
   const { days, first } = ctx;
@@ -29,7 +30,7 @@ function countMonth(ctx: MonthContext, p: number, row: Uint8Array, stats: Person
       hours += shift.hours;
       const o = person.overtime[i];
       if (o !== null && overtimeStart(shift, o) !== null) hours += (o.to - o.from) / 60;
-      if (days[i].weekday >= 5) weekend++;
+      if (days[i].weekday >= 5 || days[i].holiday) weekend++;
       perShift[code - Code.R1]++;
     } else if (code === Code.L) {
       hours += person.doctorHours[i] || absenceHours;

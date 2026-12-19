@@ -37,6 +37,13 @@ describe('musts', () => {
     // O -> R12 leaves 8 h of rest, which the 12 h before the R1 do not make up (M2, red)
     expect(run(c, rowsOf(c, ['O R12 R1'])).score).toBeGreaterThanOrEqual(HARD);
   });
+  // July 2027 starts on a Thursday; Mon 5 and Tue 6 are public holidays.
+  it('counts shifts on public holidays that fall on weekdays, by the calendar whatever the day is switched to', () => {
+    const t = ctxFor('2027-07', 1, { minWeekendShifts: 2 });
+    expect(brief(run(t, rowsOf(t, ['- - - - R12 R12'])), 'M12')).toEqual([]);
+    const switched = ctxFor('2027-07', 1, { minWeekendShifts: 2, dayTypeOverrides: { '2027-07-05': 'weekday' } });
+    expect(brief(run(switched, rowsOf(switched, ['- - - - R1 R1'])), 'M12')).toEqual([]);
+  });
 });
 
 // Beyond the brief: what its tests leave open (finding shape, settings, the previous month's tail,

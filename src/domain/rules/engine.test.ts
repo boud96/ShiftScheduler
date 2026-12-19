@@ -29,7 +29,7 @@ describe('PersonStats', () => {
     const { persons } = run(j, rowsOf(j, [month], [tail]));
     expect(persons[0]).toEqual({
       hours: 3 * 11.5 + 5 * 7.5,
-      weekend: 2, // R12 on Sat 2 and Sun 3 Jan
+      weekend: 3, // N12 on Fri 1 Jan (a holiday), R12 on Sat 2 and Sun 3 Jan
       perShift: [1, 1, 1, 1, 1, 2, 1], // R1, R2, O20, O, N, R12, N12
       // N12 -> R12 leaves no rest (M2), 72 h is below the FPD of 157.5 h (M6), Thu 31 Dec to Fri
       // 8 Jan are 9 days in a row, 3 over the maximum (M9), the windows of 7 days from Fri 1

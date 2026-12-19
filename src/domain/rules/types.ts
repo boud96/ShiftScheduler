@@ -40,8 +40,8 @@ export interface PersonStats {
   /** Hours credited: shifts at their hours, absences at `absenceHours`, a request nothing. */
   hours: number;
   /**
-   * The shifts, of any code, on the Saturdays and Sundays of the month: the days with
-   * `weekday >= 5`, whatever their type. The weekend minimum (M12) reads it.
+   * The shifts, of any code, on the Saturdays, Sundays and public holidays of the month: the days
+   * with `weekday >= 5 || holiday`, whatever their type. The weekend minimum (M12) reads it.
    */
   weekend: number;
   /** The shifts worked, one count for each code from R1: R1, R2, O20, O, N, R12, N12. */
