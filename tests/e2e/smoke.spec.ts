@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
-import { fileUrl } from './support';
+import { fileUrl, recordLeaks } from './support';
 
 test('built file opens from disk without any network request', async ({ page }) => {
-  const requests: string[] = [];
-  page.on('request', (r) => { if (/^https?:/.test(r.url())) requests.push(r.url()); });
+  const { requests, policyMessages } = recordLeaks(page);
   await page.goto(fileUrl);
   await expect(page).toHaveTitle('Plánování směn');
   await expect(page.getByRole('heading', { name: 'Plánování směn' })).toBeVisible();
   expect(requests).toEqual([]);
+  expect(policyMessages).toEqual([]);
 });
 
 test('build is a single file with a CSP that blocks connections', () => {

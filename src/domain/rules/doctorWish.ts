@@ -1,3 +1,4 @@
+import { MINUTES_PER_DAY } from '../calendar';
 import { CODE_NAMES, isNight, isShift } from '../codes';
 import type { MonthContext } from '../context';
 import { clock } from '../format';
@@ -5,7 +6,6 @@ import type { ShiftName } from '../types';
 import { report } from './personWishes';
 import type { Sink } from './types';
 
-const MINUTES_PER_DAY = 1440;
 /** W10: the minutes that a shift should keep clear of a doctor's appointment, on either side. */
 const MARGIN = 60;
 

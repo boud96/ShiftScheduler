@@ -151,9 +151,10 @@ const JANUARY_TWELVE_DAYS: readonly ISODate[] = [
  *   Saturday 16 January, New Year's Day included. So D can have one weekend shift at most, short
  *   of the minimum of two.
  * - `doctor`: January 2027 with no tail and no requests, and doctor's appointments on weekdays:
- *   from 8 to 12 for C and H, whom an O keeps clear of it; at 9 for F, whom an O or a night does;
- *   from 15 to 17 for A and B, whom an R1 does; and from 15 to 16 every day of the last week for
- *   G, who likes R1 and R2 the same and is clear of it on R1 only.
+ *   from 8 to 12 for C and H, whom an O or a night keeps clear of it; from 9 to 11 for F, whom an
+ *   O20, an O or a night does; from 15 to 17 for A and B, whom an R1 or a night does; and from 15
+ *   to 16 every day of the last week for G, who likes R1 and R2 the same and of the two is clear
+ *   of it on R1 only.
  *
  * Each call returns fresh objects.
  */

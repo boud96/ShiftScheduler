@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { lowContrast, paletteContrast } from './contrast';
-import { fileUrl, monthNumber } from './support';
+import { lowContrast, luminance, paletteContrast, parseColour } from './contrast';
+import { fileUrl, goToMonth, showScreen } from './support';
 
 // Vzhled: the page follows the light or dark of the system, unless Světlý or Tmavý is chosen over
 // it. src/ui/styles.test.ts guards the palettes in the style sheet; these specs show them at work
@@ -10,16 +10,13 @@ import { fileUrl, monthNumber } from './support';
 const vzhled = (page: Page) => page.getByRole('combobox', { name: 'Vzhled' });
 
 /** How light the page is behind its content: WCAG's relative luminance, 0 black to 1 white. */
-function pageLightness(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const value = getComputedStyle(document.documentElement).backgroundColor;
-    const [r, g, b] = (/rgba?\(([^)]*)\)/.exec(value)?.[1] ?? '').split(/[\s,]+/).map(Number);
-    const channel = (v: number) => {
-      const s = v / 255;
-      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-  });
+async function pageLightness(page: Page): Promise<number> {
+  const value = await page.evaluate(
+    () => getComputedStyle(document.documentElement).backgroundColor,
+  );
+  const [r, g, b, a] = parseColour(value);
+  if (a !== 1) throw new Error(`The page has no background of its own: "${value}"`);
+  return luminance([r, g, b]);
 }
 
 const DARK = 0.05;
@@ -59,12 +56,15 @@ test.describe('with the system set to dark', () => {
       // The pointer out of the way: a cell under it is lightened by --hover-filter, which the
       // measure does not follow.
       await page.mouse.move(0, 0);
-      for (const low of await lowContrast(page)) {
-        found.push(`${where}: ${low.where} ${low.ratio} (needs ${low.needed})`);
+      const { low, measured } = await lowContrast(page);
+      expect(measured, `the texts measured on ${where}`).toBeGreaterThan(0);
+      for (const text of low) {
+        found.push(`${where}: ${text.where} ${text.ratio} (needs ${text.needed})`);
       }
     };
 
     await page.goto(fileUrl);
+    await expect(page.getByRole('button', { name: 'Začít nový' })).toBeVisible();
     await check('start screen');
 
     await page.getByRole('button', { name: 'Začít nový' }).click();
@@ -74,30 +74,16 @@ test.describe('with the system set to dark', () => {
       await cell(person, date).click();
       await page.getByRole('menuitem', { name: item, exact: true }).click();
     };
-    const goTo = async (target: string) => {
-      const heading = month.getByRole('heading', { level: 2 });
-      let shown = (await heading.textContent()) ?? '';
-      while (shown !== target) {
-        const arrow = monthNumber(shown) < monthNumber(target) ? '▶' : '◀';
-        await month.getByRole('button', { name: arrow, exact: true }).click();
-        await expect(heading).not.toHaveText(shown);
-        shown = (await heading.textContent()) ?? '';
-      }
-    };
-    const show = async (tab: 'Měsíc' | 'Tým' | 'Pravidla') => {
-      await page.getByRole('tab', { name: tab, exact: true }).click();
-      await expect(page.getByRole('tabpanel', { name: tab, exact: true })).toBeVisible();
-    };
 
     // The last days of December, which January shows faded as its tail.
-    await goTo('Prosinec 2026');
+    await goToMonth(page, 'Prosinec 2026');
     await put('p1', '2026-12-30', 'R1');
     await put('p2', '2026-12-31', 'O');
 
     // January: Monday the 4th covered by five people, every other code nearby, a doctor's note,
     // and someone who joins the team on the 11th, so that the days before are greyed. A shift
     // entered by hand is pinned, so the 📌 is there too.
-    await goTo('Leden 2027');
+    await goToMonth(page, 'Leden 2027');
     for (const [person, code] of [['p1', 'R1'], ['p2', 'R2'], ['p3', 'O20'], ['p4', 'O'], ['p5', 'N']]) {
       await put(person, '2027-01-04', code);
     }
@@ -111,12 +97,12 @@ test.describe('with the system set to dark', () => {
     await page.getByLabel('od', { exact: true }).fill('08:00');
     await page.getByLabel('do', { exact: true }).fill('12:00');
     await page.getByRole('button', { name: 'Uložit lékaře' }).click();
-    await show('Tým');
+    await showScreen(page, 'Tým');
     await page
       .getByRole('article', { name: 'Operátor 8', exact: true })
       .getByLabel('V týmu od')
       .fill('2027-01-11');
-    await show('Měsíc');
+    await showScreen(page, 'Měsíc');
     await put('p8', '2027-01-07', 'x');
     await expect(month.getByTestId('coverage-2027-01-04')).toHaveText('✓');
     await check('Měsíc');
@@ -149,9 +135,9 @@ test.describe('with the system set to dark', () => {
     await check('the paste dialog, with a value left out');
     await paste.getByRole('button', { name: 'Zrušit' }).click();
 
-    await show('Tým');
+    await showScreen(page, 'Tým');
     await check('Tým');
-    await show('Pravidla');
+    await showScreen(page, 'Pravidla');
     await check('Pravidla');
 
     // The plan has changes that are in no file, so opening another one asks first.
@@ -169,7 +155,9 @@ test.describe('with the system set to dark', () => {
       ['--on-accent', '--accent-strong'],
     ]) {
       const contrast = await paletteContrast(page, text, background);
-      if (contrast < 4.5) found.push(`palette: ${text} on ${background} ${contrast.toFixed(2)}`);
+      if (!(contrast >= 4.5)) {
+        found.push(`palette: ${text} on ${background} ${contrast.toFixed(2)}`);
+      }
     }
 
     expect(found).toEqual([]);

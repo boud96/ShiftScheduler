@@ -9,6 +9,7 @@ import {
   isTwelveShift,
   isWeekdayShift,
 } from '../domain/codes';
+import { MINUTES_PER_DAY } from '../domain/calendar';
 import type { CodeInt } from '../domain/codes';
 import type { MonthContext } from '../domain/context';
 import { runMusts, weeklyRest } from '../domain/rules/restMusts';
@@ -65,7 +66,6 @@ const TWELVE_CHOICES: readonly CodeInt[] = [Code.EMPTY, ...TWELVE_CODES];
 
 /** How many codes there are: a pair of codes is the entry `before * CODES + after` of a table. */
 const CODES = CODE_NAMES.length;
-const MINUTES_PER_DAY = 1440;
 
 /**
  * The rest rule (M2) of each month context, as a table over pairs of codes: 1 where a shift

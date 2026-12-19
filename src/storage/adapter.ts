@@ -40,10 +40,12 @@ export interface StorageAdapter {
    * (Edge, Chrome), or downloads one (Firefox). Resolves with the name of the file.
    *
    * When access to the file held is refused, or writing to it fails (it was moved, deleted, the
-   * disk is full), the file is given up and the picker opens in its place, as if none were held.
-   * It is given up before the picker opens: the question about access can take so long that the
-   * click is spent and the browser refuses the picker, and the click after that must find no file
-   * held and go straight to the picker.
+   * disk is full), the file is given up and the picker opens in its place, as if none were held,
+   * except that it suggests the name of that file, and goes on suggesting it until a file is held
+   * again (a cancelled picker, or one refused after a slow answer, does not lose it). It is given
+   * up before the picker opens: the question about access can take so long that the click is spent
+   * and the browser refuses the picker, and the click after that must find no file held and go
+   * straight to the picker.
    *
    * Rejects with an `AbortError` when the user cancels the picker (nothing is saved, and the file
    * given up stays given up), and with the browser's error when the picker or the write to the
@@ -53,8 +55,9 @@ export interface StorageAdapter {
   /**
    * Lets the user pick a file, whether a file is held or not, writes the data to it, and from then
    * on `fileName` and `autoSave` are for the new file. The file held before stays as it was, with
-   * the data of its last write. The picker suggests the name of the file held. Where the browser
-   * cannot write to a file (Firefox), downloads one, as `saveFile` does.
+   * the data of its last write. The picker suggests the name of the file held, or of the one that
+   * `saveFile` gave up while none is held. Where the browser cannot write to a file (Firefox),
+   * downloads one, as `saveFile` does.
    *
    * Rejects with an `AbortError` when the user cancels the picker, and with the browser's error
    * when the picker or the write fails. Either way nothing changes: the file held stays held.
@@ -65,6 +68,12 @@ export interface StorageAdapter {
    * failed write it rejects with the error and `canAutoSave` turns false, until a `saveFile`.
    */
   autoSave(d: AppData): Promise<void>;
+  /**
+   * Lets go of the file, for a new plan: from then on there is none, as at the start, so
+   * `fileName` is null, `canAutoSave` is false, and the next `saveFile` lets the user pick a file.
+   * The file keeps what was last written to it.
+   */
+  releaseFile(): void;
 }
 
 /** The name suggested for the save file, and the name of the download. */
@@ -110,7 +119,7 @@ const FILE_TYPES: PickerOptions['types'] = [
 const READWRITE = { mode: 'readwrite' } as const;
 
 /** Whether a picker was cancelled: the browser rejects it with an AbortError. */
-function isAbort(e: unknown): boolean {
+export function isAbort(e: unknown): boolean {
   return typeof e === 'object' && e !== null && 'name' in e && e.name === 'AbortError';
 }
 
@@ -187,6 +196,9 @@ export function browserStorage(): StorageAdapter {
   let held: { handle: FileHandle; writable: boolean } | null = null;
   // The last file opened or downloaded, for where there is no handle: no File System Access.
   let lastName: string | null = null;
+  // The name of the file that `saveFile` gave up, which the save picker suggests until a file is
+  // held again: a picker that was cancelled, or refused after a slow answer, does not lose it.
+  let givenUp: string | null = null;
 
   /**
    * Lets the user pick a file to save to, writes `text` to it and holds it from then on; or, where
@@ -200,6 +212,7 @@ export function browserStorage(): StorageAdapter {
       const handle = await w.showSaveFilePicker({ suggestedName, types: FILE_TYPES });
       await writeTo(handle, text);
       held = { handle, writable: true };
+      givenUp = null;
       return handle.name;
     }
     download(text);
@@ -238,6 +251,7 @@ export function browserStorage(): StorageAdapter {
       // Best effort, and still inside the click. The old file stays the current one until the
       // answer is in, so nothing meant for it can reach this one meanwhile.
       held = { handle, writable: await hasWriteAccess(handle) };
+      givenUp = null;
       return data;
     },
 
@@ -258,13 +272,17 @@ export function browserStorage(): StorageAdapter {
         // may have taken so long that this click is spent, and the picker then fails. The click
         // after it has to find no file held and open the picker at once. A file that was opened
         // while the question was open is not this one, and stays.
-        if (held === target) held = null;
+        if (held === target) {
+          held = null;
+          givenUp = target.handle.name;
+        }
       }
-      return saveToNewFile(text, FILE_NAME);
+      // The picker suggests the name of the file given up: saved there again, it is the same file.
+      return saveToNewFile(text, target?.handle.name ?? givenUp ?? FILE_NAME);
     },
 
     async saveFileAs(d) {
-      return saveToNewFile(serialize(d), held?.handle.name ?? FILE_NAME);
+      return saveToNewFile(serialize(d), held?.handle.name ?? givenUp ?? FILE_NAME);
     },
 
     async autoSave(d) {
@@ -277,6 +295,12 @@ export function browserStorage(): StorageAdapter {
         target.writable = false;
         throw e;
       }
+    },
+
+    releaseFile() {
+      held = null;
+      lastName = null;
+      givenUp = null;
     },
   };
 }
@@ -315,6 +339,9 @@ export function memoryStorage(
     },
     async autoSave(d) {
       saved.push(serialize(d));
+    },
+    releaseFile() {
+      name = null;
     },
   };
 }

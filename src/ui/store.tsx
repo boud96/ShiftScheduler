@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import type { ReactNode } from 'react';
 import { newAppData } from '../domain/defaults';
 import type { AppData } from '../domain/types';
+import { isAbort } from '../storage/adapter';
 import type { StorageAdapter } from '../storage/adapter';
 import { SaveFileError } from '../storage/saveFile';
 import type { GeneratorRunner } from '../worker/runner';
@@ -54,7 +55,10 @@ export interface AppStore {
    * was. Downloads where the browser cannot write to a file. Never rejects.
    */
   saveFileAs(): Promise<void>;
-  /** Starts a new plan with placeholder people. */
+  /**
+   * Starts a new plan with placeholder people. It has no file yet: the file in use, if any, keeps
+   * its plan, and the first save lets the user pick a file.
+   */
   newData(): void;
   /** What went wrong with the last open or save, in Czech, or null. */
   error: string | null;
@@ -68,11 +72,6 @@ export function useApp(): AppStore {
   const store = useContext(AppContext);
   if (store === null) throw new Error('useApp() needs an AppProvider above it.');
   return store;
-}
-
-/** A cancelled picker: the browser rejects it with an AbortError. */
-function isAbort(e: unknown): boolean {
-  return typeof e === 'object' && e !== null && 'name' in e && e.name === 'AbortError';
 }
 
 /** What to tell the user about a failed open or save, or null if they only cancelled. */
@@ -268,7 +267,13 @@ export function AppProvider({ storage, runner, children }: AppProviderProps) {
 
     const newData = () => {
       setError(null);
+      // A new plan has no file yet. The file in use keeps its plan: nothing more goes to it, and a
+      // write to it that is still running no longer speaks for the page.
+      storage.releaseFile();
+      writes.current.fileNo++;
+      clearTimeout(timers.current.file);
       dispatch({ type: 'load', data: newAppData() });
+      setFile({ name: null, savedAt: null, dirty: true, auto: false });
     };
 
     const dismissError = () => setError(null);

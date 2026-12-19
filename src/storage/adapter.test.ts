@@ -5,6 +5,8 @@ import type { StorageAdapter } from './adapter';
 import { SaveFileError, parseSaveFile, serialize } from './saveFile';
 import { newAppData } from '../domain/defaults';
 import type { AppData } from '../domain/types';
+import { fakeHandle, fileOf, stubPickers } from '../test/fileSystemAccess';
+import type { Fake, Permission } from '../test/fileSystemAccess';
 
 /** Where Phase 1.1 and older kept a copy of the plan in the browser. */
 const OLD_CACHE_KEY = 'shift-scheduler/v1';
@@ -42,73 +44,7 @@ describe('storage adapters (brief)', () => {
   });
 });
 
-// --- A stand-in for the File System Access API ---------------------------------------------
-
-type Permission = 'granted' | 'prompt' | 'denied';
-
-/**
- * A stand-in for a FileSystemFileHandle. A test steers and reads it through `state`: the
- * permission, the file's content, what each finished write left in it, and the errors to throw.
- */
-function fakeHandle(
-  name: string,
-  init: { content?: string; permission?: Permission; answer?: Permission } = {},
-) {
-  const state = {
-    content: init.content ?? '',
-    permission: init.permission ?? ('granted' as Permission),
-    /** What the permission becomes when the user answers a prompt. */
-    answer: init.answer ?? ('granted' as Permission),
-    requestError: undefined as unknown,
-    writeError: undefined as unknown,
-    /** The content each finished (closed) write left in the file. */
-    writes: [] as string[],
-    writers: [] as Array<{ abort: ReturnType<typeof vi.fn> }>,
-  };
-  const handle = {
-    name,
-    getFile: vi.fn(async () => ({ text: async () => state.content })),
-    queryPermission: vi.fn(async (_options: unknown) => state.permission),
-    requestPermission: vi.fn(async (_options: unknown) => {
-      if (state.requestError) throw state.requestError;
-      if (state.permission === 'prompt') state.permission = state.answer;
-      return state.permission;
-    }),
-    createWritable: vi.fn(async () => {
-      if (state.permission !== 'granted') throw new DOMException('Not allowed.', 'NotAllowedError');
-      let pending = '';
-      const writer = {
-        write: vi.fn(async (data: string) => {
-          if (state.writeError) throw state.writeError;
-          pending += data;
-        }),
-        close: vi.fn(async () => {
-          state.content = pending;
-          state.writes.push(pending);
-        }),
-        abort: vi.fn(async () => undefined),
-      };
-      state.writers.push(writer);
-      return writer;
-    }),
-  };
-  return { handle, state };
-}
-
-type Fake = ReturnType<typeof fakeHandle>;
-
-/** Puts stubs for both pickers on `window`; afterEach takes them off again. */
-function stubPickers() {
-  const open = vi.fn<(options?: unknown) => Promise<unknown>>();
-  const save = vi.fn<(options?: unknown) => Promise<unknown>>();
-  vi.stubGlobal('showOpenFilePicker', open);
-  vi.stubGlobal('showSaveFilePicker', save);
-  return { open, save };
-}
-
-/** A fake file holding `data`, as a save file. */
-const fileOf = (name: string, data: AppData, init: Parameters<typeof fakeHandle>[1] = {}) =>
-  fakeHandle(name, { content: serialize(data), ...init });
+// --- A stand-in for the File System Access API: see src/test/fileSystemAccess.ts ----------
 
 /** Opens `file` through the stubbed open picker; resolves with what openFile() resolves with. */
 function openThrough(
@@ -385,7 +321,7 @@ describe('browserStorage with File System Access: saveFile', () => {
       return { ...pickers, a, s };
     }
 
-    it('forgets the file and shows the save picker when the user refuses access', async () => {
+    it('forgets the file and shows the save picker, with its name, when the user refuses access', async () => {
       const { save, a, s } = await heldFile({ permission: 'denied' });
       const b = fakeHandle('druhy.json');
       save.mockResolvedValueOnce(b.handle);
@@ -393,7 +329,7 @@ describe('browserStorage with File System Access: saveFile', () => {
       expect(await s.saveFile(plan(2))).toBe('druhy.json');
       expect(a.handle.createWritable).not.toHaveBeenCalled();
       expect(save).toHaveBeenCalledTimes(1);
-      expect(save).toHaveBeenCalledWith(expect.objectContaining({ suggestedName: FILE_NAME }));
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ suggestedName: 'a.json' }));
       expect(b.state.writes).toEqual([serialize(plan(2))]);
       expect(s.fileName()).toBe('druhy.json');
       expect(s.canAutoSave()).toBe(true);
@@ -440,6 +376,26 @@ describe('browserStorage with File System Access: saveFile', () => {
       expect(a.handle.queryPermission).not.toHaveBeenCalled();
       expect(a.handle.requestPermission).not.toHaveBeenCalled();
       expect(b.state.writes).toEqual([serialize(plan(3))]);
+    });
+
+    it('suggests the name of the file given up at the next picker too, until a file is saved', async () => {
+      // The first picker after the refusal was cancelled (or refused, after a slow answer): the
+      // next one is still for the same file. Once a file is saved, its own name is suggested.
+      const { open, save, s } = await heldFile({ permission: 'denied' });
+      save.mockRejectedValueOnce(abortError());
+      await expect(s.saveFile(plan(2))).rejects.toThrow();
+      save.mockResolvedValueOnce(fakeHandle('a.json').handle);
+      await s.saveFile(plan(3));
+      expect(save.mock.calls.map(([options]) => (options as { suggestedName: string }).suggestedName))
+        .toEqual(['a.json', 'a.json']);
+
+      const fresh = browserStorage();
+      const c = fileOf('c.json', plan(1), { permission: 'denied' });
+      await openThrough(fresh, open, c);
+      fresh.releaseFile(); // a new plan: no file, and none given up
+      save.mockResolvedValueOnce(fakeHandle('novy.json').handle);
+      await fresh.saveFile(plan(4));
+      expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ suggestedName: FILE_NAME }));
     });
 
     it('goes to the picker after a slow answer too, and the click that follows is the picker alone', async () => {
@@ -733,6 +689,26 @@ function captureLinkClicks() {
   return clicks;
 }
 
+describe('browserStorage with File System Access: releaseFile', () => {
+  it('lets go of the file: no name, no auto-save, and the next save asks where, the file untouched', async () => {
+    const { open, save } = stubPickers();
+    const s = browserStorage();
+    const a = fileOf('a.json', plan(1));
+    await openThrough(s, open, a);
+    s.releaseFile();
+    expect(s.fileName()).toBeNull();
+    expect(s.canAutoSave()).toBe(false);
+    await expect(s.autoSave(plan(2))).rejects.toThrow();
+
+    const b = fakeHandle('b.json');
+    save.mockResolvedValueOnce(b.handle);
+    expect(await s.saveFile(plan(3))).toBe('b.json');
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ suggestedName: FILE_NAME }));
+    expect(a.state.writes).toEqual([]);
+    expect(a.handle.createWritable).not.toHaveBeenCalled();
+  });
+});
+
 describe('browserStorage without File System Access', () => {
   it('opens a file through a hidden file input for JSON', async () => {
     const s = browserStorage();
@@ -782,6 +758,15 @@ describe('browserStorage without File System Access', () => {
     await expect(second).rejects.toThrow('Tohle není soubor s plánem směn.');
     expect(s.fileName()).toBe('a.json');
     expect(fileInput()).toBeNull();
+  });
+
+  it('forgets the name of the file opened last when it lets go of the file', async () => {
+    const s = browserStorage();
+    const opening = s.openFile();
+    choose(fileInput() as HTMLInputElement, new File([serialize(plan(1))], 'a.json'));
+    await opening;
+    s.releaseFile();
+    expect(s.fileName()).toBeNull();
   });
 
   it('downloads plan-smen.json through a link with a Blob URL, revoked afterwards', async () => {

@@ -423,13 +423,27 @@ describe('the dates a person is in the team', () => {
 
   it('keeps the stored date when the box holds something but a YYYY-MM-DD date', () => {
     // A browser lets the year have more than four digits: one digit too many is not to clear
-    // the date, and it is not to be stored.
+    // the date, and it is not to be stored. Left, the box shows the stored date again.
     const data = team(2);
     data.people[0].activeFrom = '2027-01-15';
     renderTeam(data);
     fireEvent.change(field('V týmu od'), { target: { value: '20271-01-15' } });
     expect(people()[0].activeFrom).toBe('2027-01-15');
+    fireEvent.blur(field('V týmu od'));
     expect(field('V týmu od')).toHaveValue('2027-01-15');
+  });
+
+  it('keeps the stored date while the box holds a date typed in part', () => {
+    // A browser gives '' for a date box with its year deleted, and says so in `validity.badInput`.
+    const data = team(2);
+    data.people[0].activeTo = '2027-03-31';
+    renderTeam(data);
+    const box = field('V týmu do') as HTMLInputElement;
+    Object.defineProperty(box, 'validity', { value: { badInput: true }, configurable: true });
+    fireEvent.change(box, { target: { value: '' } });
+    fireEvent.blur(box);
+    expect(people()[0].activeTo).toBe('2027-03-31');
+    expect(box).toHaveValue('2027-03-31');
   });
 });
 
@@ -744,11 +758,29 @@ describe('the placeholder of the 12-hour limit', () => {
 
 describe('the order of the team', () => {
   it('has no way up for the first person and no way down for the last', () => {
+    // aria-disabled, not disabled: a disabled button would lose the focus at the end of a move
     renderTeam(team(3));
     const up = screen.getAllByRole('button', { name: 'Posunout nahoru' });
     const down = screen.getAllByRole('button', { name: 'Posunout dolů' });
-    expect(up.map((b) => (b as HTMLButtonElement).disabled)).toEqual([true, false, false]);
-    expect(down.map((b) => (b as HTMLButtonElement).disabled)).toEqual([false, false, true]);
+    expect(up.map((b) => b.getAttribute('aria-disabled'))).toEqual(['true', 'false', 'false']);
+    expect(down.map((b) => b.getAttribute('aria-disabled'))).toEqual(['false', 'false', 'true']);
+  });
+
+  it('stops at the top when Enter is held on ↑, with the focus on that ↑', async () => {
+    renderTeam(team(3));
+    button('Posunout nahoru', 1).focus(); // Operátor 2
+    await userEvent.keyboard('{Enter}{Enter}{Enter}');
+    expect(names()).toEqual(['Operátor 2', 'Operátor 1', 'Operátor 3']);
+    expect(button('Posunout nahoru', 0)).toHaveFocus();
+    expect(button('Posunout nahoru', 0)).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('changes nothing on an arrow that cannot move the card', async () => {
+    renderTeam(team(3));
+    const before = people();
+    await userEvent.click(button('Posunout nahoru', 0));
+    await userEvent.click(button('Posunout dolů', 2));
+    expect(people()).toBe(before);
   });
 
   it('moves a person up', async () => {
@@ -769,8 +801,8 @@ describe('the order of the team', () => {
   it('moves the arrows to the ends of the new order', async () => {
     renderTeam(team(3));
     await userEvent.click(button('Posunout dolů', 0));
-    expect(button('Posunout nahoru', 0)).toBeDisabled(); // Operátor 2 is first now
-    expect(button('Posunout nahoru', 1)).toBeEnabled(); // and Operátor 1 is not
+    expect(button('Posunout nahoru', 0)).toHaveAttribute('aria-disabled', 'true'); // Operátor 2
+    expect(button('Posunout nahoru', 1)).toHaveAttribute('aria-disabled', 'false'); // Operátor 1
   });
 });
 
@@ -809,8 +841,8 @@ describe('adding a person', () => {
     expect(select('R1', 2)).toHaveDisplayValue('—');
     expect(select('Noční', 2)).toHaveDisplayValue(NIGHTS.normal);
     expect(field('Dovolená / rok', 2)).toHaveValue(25);
-    expect(button('Posunout dolů', 2)).toBeDisabled(); // the last one now
-    expect(button('Posunout dolů', 1)).toBeEnabled();
+    expect(button('Posunout dolů', 2)).toHaveAttribute('aria-disabled', 'true'); // the last now
+    expect(button('Posunout dolů', 1)).toHaveAttribute('aria-disabled', 'false');
   });
 });
 

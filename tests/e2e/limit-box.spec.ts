@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { fileUrl } from './support';
+import { fileUrl, showScreen } from './support';
 
 // A number box that holds a letter has no value in a browser: the value is the empty text, the same
 // as that of an empty box, and only `validity.badInput` tells them apart. A page that took the
@@ -11,12 +11,6 @@ import { fileUrl } from './support';
 //
 // What is stored is seen where the user sees it, in Kontrola: the first person has three nights,
 // one over a limit of 2, so Kontrola has a line about them exactly while that limit is stored.
-
-/** Switches to a screen and waits for its panel: the panels of the other screens are hidden. */
-async function show(page: Page, screen: 'Měsíc' | 'Tým') {
-  await page.getByRole('tab', { name: screen, exact: true }).click();
-  await expect(page.getByRole('tabpanel', { name: screen, exact: true })).toBeVisible();
-}
 
 /**
  * A new plan with three nights for the first person, on the first three weekdays of the month that
@@ -57,14 +51,14 @@ test('a letter typed over a limit of 2 is not kept: the box and the limit stay 2
   await newPlanWithThreeNights(page);
   const limit = limitBox(page);
 
-  await show(page, 'Tým');
+  await showScreen(page, 'Tým');
   await limit.fill('2');
   await limit.blur();
   await expect(limit).toHaveValue('2');
-  await show(page, 'Měsíc');
+  await showScreen(page, 'Měsíc');
   await expect(nightsLine(page)).toHaveText(/^Operátor 1 · .+: 3 noční \(max\. 2\)$/);
 
-  await show(page, 'Tým');
+  await showScreen(page, 'Tým');
   // The letter is `e` because Chromium and Edge let only `e`, `E`, `+`, `-` and `.` into a number
   // box (the `e` is for an exponent): any other letter, such as `a`, never gets in, so typing it
   // would leave the box as it was and test nothing.
@@ -77,10 +71,10 @@ test('a letter typed over a limit of 2 is not kept: the box and the limit stay 2
   await expect(limit).toHaveValue('2');
   await expect.poll(() => showsLetter(limit)).toBe(false);
 
-  await show(page, 'Měsíc');
+  await showScreen(page, 'Měsíc');
   await expect(nightsLine(page)).toHaveText(/^Operátor 1 · .+: 3 noční \(max\. 2\)$/);
   // The Team screen is drawn again when its tab is shown, and the box still holds the 2.
-  await show(page, 'Tým');
+  await showScreen(page, 'Tým');
   await expect(limit).toHaveValue('2');
 });
 
@@ -88,17 +82,17 @@ test('an emptied limit box is no limit: the line of Kontrola goes', async ({ pag
   await newPlanWithThreeNights(page);
   const limit = limitBox(page);
 
-  await show(page, 'Tým');
+  await showScreen(page, 'Tým');
   await limit.fill('2');
   await limit.blur();
-  await show(page, 'Měsíc');
+  await showScreen(page, 'Měsíc');
   await expect(nightsLine(page)).toHaveCount(1); // the line is there to be gone
 
-  await show(page, 'Tým');
+  await showScreen(page, 'Tým');
   await limit.fill('');
   await limit.blur();
   await expect(limit).toHaveValue('');
-  await show(page, 'Měsíc');
+  await showScreen(page, 'Měsíc');
   await expect(nightsLine(page)).toHaveCount(0);
 });
 
@@ -108,7 +102,7 @@ test('a letter typed into an empty limit box is not kept: it stays empty, with n
   await newPlanWithThreeNights(page);
   const limit = limitBox(page);
 
-  await show(page, 'Tým');
+  await showScreen(page, 'Tým');
   await expect(limit).toHaveValue('');
   await limit.press('e'); // an `e`, not another letter: only a few characters get into the box
   expect(await showsLetter(limit), 'the letter is shown in the box').toBe(true);
@@ -118,6 +112,6 @@ test('a letter typed into an empty limit box is not kept: it stays empty, with n
   // stay in it unless the page takes it out.
   await expect.poll(() => showsLetter(limit)).toBe(false);
 
-  await show(page, 'Měsíc');
+  await showScreen(page, 'Měsíc');
   await expect(nightsLine(page)).toHaveCount(0);
 });

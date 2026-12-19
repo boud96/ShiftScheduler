@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { fileUrl, POLICY_MESSAGE } from './support';
+import { fileUrl, recordLeaks } from './support';
 
 // jsdom has no hour and minute parts in a time box, so only a browser can tell how Tab and
 // Shift+Tab move in the form of the doctor's note: in Chromium a press of Tab goes from the hour
@@ -132,14 +132,7 @@ test('a click inside the form, on a label, a box or the padding, keeps it and it
 test('Enter sends no form: the message is shown, and nothing is requested', async ({
   page,
 }) => {
-  const requests: string[] = [];
-  page.on('request', (request) => {
-    if (/^https?:/.test(request.url())) requests.push(request.url());
-  });
-  const policyMessages: string[] = [];
-  page.on('console', (message) => {
-    if (POLICY_MESSAGE.test(message.text())) policyMessages.push(message.text());
-  });
+  const { requests, policyMessages } = recordLeaks(page);
 
   const { cell, dialog, from, to } = await openForm(page);
   // Times that make no note: the form is not left, so a form that was sent would be seen here.

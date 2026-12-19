@@ -4,9 +4,10 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newAppData } from '../domain/defaults';
 import type { AppData } from '../domain/types';
-import { SAVED_AS_NAME, memoryStorage } from '../storage/adapter';
+import { SAVED_AS_NAME, browserStorage, memoryStorage } from '../storage/adapter';
 import type { StorageAdapter } from '../storage/adapter';
-import { SaveFileError, serialize } from '../storage/saveFile';
+import { SaveFileError, parseSaveFile, serialize } from '../storage/saveFile';
+import { fakeHandle, fileOf, stubPickers } from '../test/fileSystemAccess';
 import { inProcessRunner } from '../worker/runner';
 import { AppProvider, useApp } from './store';
 
@@ -39,6 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals(); // the pickers of File System Access
 });
 
 /** Lets `ms` of the fake clock pass, and the promises that settle meanwhile. */
@@ -329,6 +331,57 @@ describe('saving to the file by itself', () => {
 
     await act(async () => first.reject(new Error('The file is gone.')));
     expect(app.file).toMatchObject({ dirty: false, auto: true });
+  });
+});
+
+describe('with the storage of a browser that writes to files', () => {
+  // The store over the real adapter, with File System Access faked: what reaches which file.
+
+  /** Opens a file holding `otherPlan()` through the picker, as the user would. */
+  async function openPlanFile() {
+    const pickers = stubPickers();
+    const file = fileOf('smeny.json', otherPlan());
+    pickers.open.mockResolvedValueOnce([file.handle]);
+    mount(browserStorage());
+    await act(() => app.openFile());
+    return { ...pickers, file };
+  }
+
+  it('writes a change into the file that was opened, by itself', async () => {
+    const { file } = await openPlanFile();
+    expect(app.file).toMatchObject({ name: 'smeny.json', auto: true, dirty: false });
+    await setRest(10);
+    await advance(1000);
+    expect(file.state.writes).toHaveLength(1);
+    expect(parseSaveFile(file.state.content).settings.minRestHours).toBe(10);
+  });
+
+  it('lets the file go for a new plan: the file keeps its plan, and Uložit asks for a name', async () => {
+    const { save, file } = await openPlanFile();
+    act(() => app.newData());
+    await advance(5000);
+    expect(file.state.writes).toEqual([]);
+    expect(app.file).toMatchObject({ name: null, savedAt: null, dirty: true, auto: false });
+
+    const other = fakeHandle('novy.json');
+    save.mockResolvedValueOnce(other.handle);
+    await act(() => app.saveFile());
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(parseSaveFile(other.state.content)).toEqual(newAppData());
+    expect(file.state.writes).toEqual([]);
+    expect(app.file).toMatchObject({ name: 'novy.json', dirty: false, auto: true });
+  });
+
+  it('after Uložit jako…, writes a change into the new file and leaves the old one as it was', async () => {
+    const { save, file } = await openPlanFile();
+    const copy = fakeHandle('kopie.json');
+    save.mockResolvedValueOnce(copy.handle);
+    await act(() => app.saveFileAs());
+    await setRest(9);
+    await advance(1000);
+    expect(parseSaveFile(copy.state.content).settings.minRestHours).toBe(9);
+    expect(file.state.writes).toEqual([]);
+    expect(app.file).toMatchObject({ name: 'kopie.json', dirty: false, auto: true });
   });
 });
 

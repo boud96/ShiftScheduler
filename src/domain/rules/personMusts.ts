@@ -1,4 +1,4 @@
-import { addDays } from '../calendar';
+import { MINUTES_PER_DAY, addDays } from '../calendar';
 import {
   CODE_NAMES,
   Code,
@@ -15,7 +15,6 @@ import { monthNights } from './personWishes';
 import type { MustId, PersonStats, Sink } from './types';
 import { BELOW_FPD, HARD, STRONG, WEEKEND_SHORT } from './weights';
 
-const MINUTES_PER_DAY = 1440;
 /** A shortfall this small (in hours) is rounding noise in the sum of the hours, not a shortfall. */
 const FPD_TOLERANCE = 1e-9;
 

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
-import { OptionalNumberField, storableNumber } from './form';
+import { DateField, OptionalNumberField, storableNumber } from './form';
 
 // A warning from React, or an error from jsdom, would end up in the output: the tests fail on it.
 let errors: MockInstance;
@@ -242,5 +242,126 @@ describe('OptionalNumberField', () => {
     expect(box).toHaveValue(null);
     show(0);
     expect(box).toHaveValue(0);
+  });
+});
+
+// --- DateField --------------------------------------------------------------------------------
+
+const DATE = 'V týmu do';
+
+function renderDate(value: string | null) {
+  const onChange = vi.fn<(value: string | null) => void>();
+  const view = render(createElement(DateField, { label: DATE, value, onChange }));
+  return {
+    box: screen.getByLabelText<HTMLInputElement>(DATE),
+    onChange,
+    /** Another value arrives from outside, as when another plan is opened. */
+    show: (shown: string | null) =>
+      view.rerender(createElement(DateField, { label: DATE, value: shown, onChange })),
+  };
+}
+
+/** Makes the box say what a browser says of a date typed in part: its value is the empty text. */
+function typedInPart(box: HTMLInputElement, inPart = true) {
+  Object.defineProperty(box, 'validity', { value: { badInput: inPart }, configurable: true });
+}
+
+describe('DateField', () => {
+  it('is a date box with the stored date in it', () => {
+    const { box } = renderDate('2027-03-31');
+    expect(box).toHaveAttribute('type', 'date');
+    expect(box).toHaveValue('2027-03-31');
+  });
+
+  it('is empty without a date', () => {
+    expect(renderDate(null).box).toHaveValue('');
+  });
+
+  it('stores a date as it is typed, and null when the box is emptied', () => {
+    const { box, onChange, show } = renderDate(null);
+    fireEvent.change(box, { target: { value: '2027-03-31' } });
+    expect(onChange).toHaveBeenLastCalledWith('2027-03-31');
+    show('2027-03-31'); // stored, as the app hands it back
+    fireEvent.change(box, { target: { value: '' } });
+    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the date while the box holds one typed in part, as with the year deleted', () => {
+    // A browser gives '' for a date box that holds only some of its parts, and says so in
+    // `validity.badInput`. That box is not empty, so it does not clear the date.
+    const { box, onChange } = renderDate('2027-03-31');
+    typedInPart(box);
+    fireEvent.change(box, { target: { value: '' } });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('shows the stored date again when it is left with a date typed in part', () => {
+    const { box, onChange } = renderDate('2027-03-31');
+    typedInPart(box);
+    fireEvent.change(box, { target: { value: '' } });
+    fireEvent.blur(box);
+    expect(box).toHaveValue('2027-03-31');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('shows an empty box again when a date typed in part into it is left', () => {
+    // A browser sends no change while an empty box gets only some of its parts: its value stays
+    // the empty text. jsdom keeps no parts, so a date the box holds and its text does not stands
+    // for them.
+    const { box, onChange } = renderDate(null);
+    typedInPart(box);
+    box.value = '2027-03-31';
+    fireEvent.blur(box);
+    expect(box).toHaveValue('');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('clears the date when it is left empty, though no change came for the last part', () => {
+    // Chromium sends one change when the first part of a date is deleted (badInput) and none when
+    // the last one is: the box is empty, and only leaving it says so.
+    const { box, onChange } = renderDate('2027-03-31');
+    typedInPart(box);
+    fireEvent.change(box, { target: { value: '' } });
+    typedInPart(box, false);
+    fireEvent.blur(box);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('stores nothing when the date typed again is the one stored', () => {
+    // The year deleted and typed again: the plan has not changed, so nothing marks it unsaved.
+    const { box, onChange } = renderDate('2027-03-31');
+    typedInPart(box);
+    fireEvent.change(box, { target: { value: '' } });
+    typedInPart(box, false);
+    fireEvent.change(box, { target: { value: '2027-03-31' } });
+    fireEvent.blur(box);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it.each(['2027-03-31', null])('stores nothing when it is only passed through (%s)', (value) => {
+    const { box, onChange } = renderDate(value);
+    fireEvent.focus(box);
+    fireEvent.blur(box);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps the stored date for one that is no YYYY-MM-DD date, and shows it when left', () => {
+    // A browser lets the year have more than four digits: one digit too many is not to clear the
+    // date, and it is not to be stored.
+    const { box, onChange } = renderDate('2027-01-15');
+    fireEvent.change(box, { target: { value: '20271-01-15' } });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.blur(box);
+    expect(box).toHaveValue('2027-01-15');
+  });
+
+  it('shows a date that arrives from outside, an empty one among them', () => {
+    const { box, show } = renderDate('2027-03-31');
+    show('2027-05-01');
+    expect(box).toHaveValue('2027-05-01');
+    show(null);
+    expect(box).toHaveValue('');
   });
 });

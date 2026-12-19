@@ -3,9 +3,9 @@ import { ThemeSwitch } from './ThemeSwitch';
 import { APP_TITLE, START_SCREEN } from './text';
 
 /**
- * What the page shows while it has no data: the cache is empty (first use, cleared browser, a new
- * copy of the page). The user opens his save file or starts a new plan. Opening never asks
- * before it replaces anything, since there is nothing to lose yet.
+ * What the page shows while it has no data, which is at every start: the browser keeps no copy of
+ * the plan. The user opens a save file or starts a new plan. Opening never asks before it replaces
+ * anything, since there is nothing to lose yet.
  */
 export function StartScreen() {
   const { openFile, newData } = useApp();

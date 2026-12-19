@@ -1,6 +1,7 @@
 import { codeFromName, isShift } from '../domain/codes';
 import { applyRows, buildMonthGrid } from '../domain/context';
 import { newPerson } from '../domain/defaults';
+import { isDoctorNote } from '../domain/doctorNote';
 import type {
   AppData,
   DoctorNote,
@@ -105,11 +106,6 @@ function setCell(
   return cells === data.cells ? data : { ...data, cells };
 }
 
-/** Whether the note is a stretch of one day in whole minutes: `0 <= from < to <= 1440`. */
-function isTimeSpan({ from, to }: DoctorNote): boolean {
-  return Number.isInteger(from) && Number.isInteger(to) && from >= 0 && from < to && to <= 1440;
-}
-
 function setDoctor(
   data: AppData,
   date: ISODate,
@@ -118,7 +114,7 @@ function setDoctor(
 ): AppData {
   // A note for someone who is not in the team is dropped by `parseSaveFile`, and one that is no
   // time span makes it refuse the file, so neither is stored.
-  if (note !== null && !(isTimeSpan(note) && data.people.some((p) => p.id === personId))) {
+  if (note !== null && !(isDoctorNote(note) && data.people.some((p) => p.id === personId))) {
     return data;
   }
   const doctor = putByDay(data.doctor, date, personId, note);

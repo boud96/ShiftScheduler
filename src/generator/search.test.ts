@@ -38,7 +38,7 @@ describe('generator core', () => {
       st.tryMove(m); if (rnd() < 0.5) st.commit(); else st.revert();
       if (i % 250 === 0) {
         const full = evaluateMonth(g.ctx, st.rows).score;
-        expect(Math.abs(st.score - full) / Math.max(1, full)).toBeLessThan(1e-9);
+        expect(st.score).toBe(full);
       }
     }
   });
@@ -68,7 +68,7 @@ describe('generator core', () => {
       const m = proposeMove(anyMove, rnd); if (!m) continue;
       st.tryMove(m);
       const full = evaluateMonth(g.ctx, st.rows);
-      expect(Math.abs(st.score - full.score) / Math.max(1, full.score)).toBeLessThan(1e-9);
+      expect(st.score).toBe(full.score);
       expect(st.mustUnits).toBe(full.mustUnits);
       seen += atTheEnd(st.rows);
       if (rnd() < 0.5) st.commit(); else st.revert();
@@ -76,7 +76,7 @@ describe('generator core', () => {
     // the walk did put the last day against a stored cell wrongly now and then
     expect(seen).toBeGreaterThan(0);
     const reset = evaluateMonth(g.ctx, st.rows);
-    expect(Math.abs(st.score - reset.score) / Math.max(1, reset.score)).toBeLessThan(1e-9);
+    expect(st.score).toBe(reset.score);
     expect(st.mustUnits).toBe(reset.mustUnits);
   });
   it('never changes fixed cells', async () => {
@@ -234,7 +234,7 @@ describe('generator limits', () => {
     st.reset(draft);
     const full = evaluateMonth(g.ctx, draft);
     expect(st.rows).toEqual(draft);
-    expect(Math.abs(st.score - full.score) / Math.max(1, full.score)).toBeLessThan(1e-9);
+    expect(st.score).toBe(full.score);
     expect(st.mustUnits).toBe(full.mustUnits);
   });
 
@@ -250,7 +250,7 @@ describe('generator limits', () => {
     const g = jan();
     const r = await search(g.ctx, g.rows, g.fixed, { seed: 2, maxIterations: 20000 });
     const full = evaluateMonth(g.ctx, r.rows);
-    expect(Math.abs(r.score - full.score) / Math.max(1, full.score)).toBeLessThan(1e-9);
+    expect(r.score).toBe(full.score);
     expect(r.mustUnits).toBe(full.mustUnits);
     expect(r.iterations).toBe(20000);
     expect(hardFindings(g.ctx, r.rows)).toEqual([]);
@@ -284,42 +284,47 @@ describe('generator limits', () => {
   });
 
   it('with a time budget, cools every segment in its share of the time', async () => {
-    const g = jan();
-    const temperatures: number[] = [];
-    // 4 segments of 300 ms: enough reports in each for the checks below, on a busy machine too
-    const budget = 1200;
-    const opts = {
-      seed: 1,
-      maxIterations: 1e9,
-      timeBudgetMs: budget,
-      restarts: 4,
-      progressEvery: 10,
-    };
-    const begin = performance.now();
-    const r = await search(g.ctx, g.rows, g.fixed, opts, (p) => {
-      temperatures.push(p.temperature);
-    });
-    const took = performance.now() - begin;
+    // The test's clock moves on 0.5 ms at each reading, so a segment's time is counted in readings
+    // and the segments get their share however busy the machine is. The repair is left out here:
+    // it reads the clock at each trade, and its time is the business of the tests of the repair.
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 0.5));
+    const { repairHours: real } = await vi.importActual<typeof import('./repair')>('./repair');
+    vi.mocked(repairHours).mockImplementation(() => 0);
+    try {
+      const g = jan();
+      const temperatures: number[] = [];
+      // 4 segments of 300 ms of the test's clock, with a report after every 10 iterations
+      const budget = 1200;
+      const opts = { seed: 1, maxIterations: 1e9, timeBudgetMs: budget, restarts: 4, progressEvery: 10 };
+      now = 0;
+      const r = await search(g.ctx, g.rows, g.fixed, opts, (p) => {
+        temperatures.push(p.temperature);
+      });
 
-    // The temperature falls within a segment and rises when the next one starts from the best:
-    // 4 segments, each starting hot (60) and cooling to near 0.3 before its time is up. Each
-    // report reads the clock, and time passes between two, so it falls at every report.
-    const segments: number[][] = [[]];
-    temperatures.forEach((t, k) => {
-      if (k > 0 && t > temperatures[k - 1]) segments.push([]);
-      segments[segments.length - 1].push(t);
-    });
-    expect(segments).toHaveLength(4);
-    for (const segment of segments) {
-      expect(Math.max(...segment)).toBeGreaterThan(10);
-      expect(Math.min(...segment)).toBeLessThan(2);
-      segment.slice(1).forEach((t, k) => expect(t).toBeLessThan(segment[k]));
+      // The temperature falls within a segment and rises when the next one starts from the best:
+      // 4 segments, each starting hot (60) and cooling to near 0.3 before its time is up. Each
+      // report reads the clock, and time passes between two, so it falls at every report.
+      const segments: number[][] = [[]];
+      temperatures.forEach((t, k) => {
+        if (k > 0 && t > temperatures[k - 1]) segments.push([]);
+        segments[segments.length - 1].push(t);
+      });
+      expect(segments).toHaveLength(4);
+      for (const segment of segments) {
+        expect(Math.max(...segment)).toBeGreaterThan(10);
+        expect(Math.min(...segment)).toBeLessThan(2);
+        segment.slice(1).forEach((t, k) => expect(t).toBeLessThan(segment[k]));
+      }
+      // It ends when the budget is spent, not after its billion iterations.
+      expect(now).toBeGreaterThanOrEqual(budget);
+      expect(now).toBeLessThan(budget + 10);
+      expect(r.iterations).toBeLessThan(1e9);
+    } finally {
+      clock.mockRestore();
+      vi.mocked(repairHours).mockImplementation(real);
     }
-    // It ends when the budget is spent, not after its billion iterations.
-    expect(took).toBeGreaterThanOrEqual(budget);
-    expect(took).toBeLessThan(budget + 4000);
-    expect(r.iterations).toBeLessThan(1e9);
-  }, 20_000);
+  });
 
   it('takes the default for restarts and progressEvery below 1, NaN or Infinity', async () => {
     const g = jan();
@@ -577,6 +582,44 @@ describe('pre-filter of the musts that cost HARD', () => {
     },
   );
 
+  it("refuses a first shift of the month that leaves the tail's last 7 days too little rest", () => {
+    // From Fri 22 January: R1, a day off, R12, O, a day off, R1, R1, O, a day off and R12 on Sun
+    // 31, whose rests are at most 32 h but for the time after the last R12. An R1 on Mon 1
+    // February ends that time after 12 h, and the 7 days from Mon 25 January hold no rest of 35 h.
+    const data = newAppData();
+    const stored: Array<[string, CodeName]> = [
+      ['2027-01-22', 'R1'], ['2027-01-24', 'R12'], ['2027-01-25', 'O'], ['2027-01-27', 'R1'],
+      ['2027-01-28', 'R1'], ['2027-01-29', 'O'], ['2027-01-31', 'R12'],
+    ];
+    for (const [date, code] of stored) data.cells[date] = { p1: { code } };
+    const g = buildMonthGrid(data, '2027-02');
+    const st = new SearchState(g.ctx, g.rows, g.fixed);
+    const p = g.personIds.indexOf('p1');
+    const first = g.ctx.first;
+    expect(breaksHardMust(st, { kind: 'set', p, d: first, code: Code.R1 })).toBe(true);
+    // a day later the rest after the R12 is 36 h, and the window passes
+    expect(breaksHardMust(st, { kind: 'set', p, d: first + 1, code: Code.R1 })).toBe(false);
+  });
+
+  it("lets a person work after a tail whose last 7 days end with a night, whatever they hold", () => {
+    // From Mon 25 January: R1, R1, O, a day off, R1, R1 and an N12 on Sun 31, after an R1 on Sun
+    // 24: no rest of 35 h in those 7 days, which January shows. The N12 ends in February, so
+    // February decides nothing of that window, and gives the person shifts all the same.
+    const data = newAppData();
+    const stored: Array<[string, CodeName]> = [
+      ['2027-01-24', 'R1'], ['2027-01-25', 'R1'], ['2027-01-26', 'R1'], ['2027-01-27', 'O'],
+      ['2027-01-29', 'R1'], ['2027-01-30', 'R1'], ['2027-01-31', 'N12'],
+    ];
+    for (const [date, code] of stored) data.cells[date] = { p1: { code } };
+    const g = buildMonthGrid(data, '2027-02');
+    const st = new SearchState(g.ctx, g.rows, g.fixed);
+    const weekly = evaluateMonth(g.ctx, st.rows, true).findings.filter((f) => f.rule === 'M11');
+    expect(weekly).toEqual([]);
+    // an R2 on Thu 4 February, 74 h after the N12
+    const p = g.personIds.indexOf('p1');
+    expect(breaksHardMust(st, { kind: 'set', p, d: g.ctx.first + 3, code: Code.R2 })).toBe(false);
+  });
+
   it('lets the search propose only moves that break no such must, while none is broken', () => {
     const g = grid('jan2027');
     const st = new SearchState(g.ctx, g.rows, g.fixed);
@@ -738,7 +781,7 @@ describe('repair of the hours', () => {
     // and the score and the must units it reports are those of the repaired month
     const full = evaluateMonth(g.ctx, r.rows);
     expect(r.mustUnits).toBe(full.mustUnits);
-    expect(Math.abs(r.score - full.score) / Math.max(1, full.score)).toBeLessThan(1e-9);
+    expect(r.score).toBe(full.score);
   });
 
   it('does not repair a best month again until it has changed', async () => {
@@ -764,6 +807,39 @@ describe('repair of the hours', () => {
     expect(seen.length).toBeLessThan(20);
     // each repair after the first starts from a month that is not the one the last repair left
     seen.slice(1).forEach(({ before }, k) => expect(before).not.toEqual(seen[k].after));
+  });
+
+  it('gives the repair at the end of a segment until 200 ms past the budget', async () => {
+    // The test's clock moves on 0.5 ms at each reading. x-weekends in 2 segments of 200 ms: D can
+    // have one weekend shift at most (M12), so the best month keeps a must unit and the first
+    // segment ends with a repair, before the budget is spent.
+    const { data, month } = scenario('x-weekends');
+    const g = buildMonthGrid(data, month);
+    let now = 0;
+    let step = 0.5;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += step));
+    const { repairHours: real } = await vi.importActual<typeof import('./repair')>('./repair');
+    const at: number[] = [];
+    vi.mocked(repairHours).mockClear();
+    vi.mocked(repairHours).mockImplementation((st, stop) => {
+      at.push(now);
+      return real(st, stop);
+    });
+    try {
+      const opts = { seed: 1, maxIterations: 1e9, timeBudgetMs: 400, restarts: 2, progressEvery: 10 };
+      now = 0; // the search reads 0.5 first, as the time it began
+      await search(g.ctx, g.rows, g.fixed, opts);
+      expect(at[0]).toBeLessThan(400); // the end of the first segment, within the budget
+      const stop = vi.mocked(repairHours).mock.calls[0][1];
+      // asked with `ms` gone since the search began
+      step = 0;
+      const ask = (ms: number) => ((now = 0.5 + ms), stop?.());
+      expect([ask(0), ask(400), ask(599)]).toEqual([false, false, false]);
+      expect([ask(600), ask(1000)]).toEqual([true, true]);
+    } finally {
+      clock.mockRestore();
+      vi.mocked(repairHours).mockImplementation(real);
+    }
   });
 
   describe('with a time budget, after a stop', () => {

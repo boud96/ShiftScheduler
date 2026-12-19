@@ -238,7 +238,7 @@ describe('repairHours', () => {
       expect(hard(g, st.rows), `${name}, after`).toEqual([]);
       // and the state still scores its rows as the engine does
       const full = evaluateMonth(g.ctx, st.rows);
-      expect(Math.abs(st.score - full.score) / Math.max(1, full.score), name).toBeLessThan(1e-9);
+      expect(st.score, name).toBe(full.score);
       expect(st.mustUnits, name).toBe(full.mustUnits);
     }
     // the repair had work to do on these months: one change for each but the forced shortfall

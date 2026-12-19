@@ -33,6 +33,15 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # Builds dist/index.html, then runs the browser tests against it.
       - run: npm run test:e2e
+      # The traces of the browser specs whose first try failed, those that passed on the second
+      # try among them. A run in which every spec passed at once has none, and uploads nothing.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           name: planovani-smen

@@ -1,12 +1,12 @@
+import { useLayoutEffect, useRef } from 'react';
 import type {
   FairnessCounts,
-  ISODate,
   Person,
   Preferences,
   Rating,
   WeekdayShift,
 } from '../../domain/types';
-import { ChoiceSelect, Field, NumberField, OptionalNumberField } from '../form';
+import { ChoiceSelect, DateField, Field, NumberField, OptionalNumberField } from '../form';
 import { useApp } from '../store';
 import {
   AFTER_WEEKEND_CHOICES,
@@ -39,18 +39,6 @@ const MAX_TWELVE_LIMIT = 10;
 /** The most that a limit of nights a month takes: a night on every day of the longest month. */
 const MAX_NIGHTS_LIMIT = 31;
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/**
- * The stored date for what a date box holds: null when it is empty, never an empty text. Undefined
- * when it holds anything but `YYYY-MM-DD` (a browser lets a year have more than four digits): that
- * is not to be stored, and clearing the date instead would drop the person's limit unseen.
- */
-function storedDate(text: string): ISODate | null | undefined {
-  if (text === '') return null;
-  return ISO_DATE.test(text) ? text : undefined;
-}
-
 interface PersonCardProps {
   person: Person;
   /** Whether the person is first in the team, and so cannot move up. */
@@ -81,11 +69,6 @@ export function PersonCard({
     dispatch({ type: 'updatePerson', person: { ...person, ...patch } });
   const updatePrefs = (patch: Partial<Preferences>) => update({ prefs: { ...prefs, ...patch } });
 
-  const setDate = (key: 'activeFrom' | 'activeTo', text: string) => {
-    const date = storedDate(text);
-    if (date !== undefined) update({ [key]: date });
-  };
-
   const rate = (shift: WeekdayShift, rating: Rating | null) => {
     const ratings = { ...prefs.ratings };
     if (rating === null) delete ratings[shift];
@@ -101,7 +84,25 @@ export function PersonCard({
       ),
     });
 
-  const move = (delta: -1 | 1) => dispatch({ type: 'movePerson', personId: person.id, delta });
+  // The arrow that moved the card keeps the focus, wherever the card goes. At the top or the
+  // bottom of the team an arrow says that it cannot move the card with aria-disabled, and not
+  // with disabled: a browser takes the focus from a button that is disabled and leaves it on the
+  // page itself, and handing it to the other arrow would let one press too many, or a key held
+  // down, move the card straight back. So a press there does nothing.
+  const upArrow = useRef<HTMLButtonElement>(null);
+  const downArrow = useRef<HTMLButtonElement>(null);
+  const moved = useRef<-1 | 1 | null>(null);
+  useLayoutEffect(() => {
+    if (moved.current === null) return;
+    (moved.current < 0 ? upArrow : downArrow).current?.focus();
+    moved.current = null;
+  });
+
+  const move = (delta: -1 | 1) => {
+    if (delta < 0 ? first : last) return; // at the top or the bottom already
+    moved.current = delta;
+    dispatch({ type: 'movePerson', personId: person.id, delta });
+  };
 
   const remove = () => {
     if (window.confirm(TEAM_SCREEN.confirmRemove(person.name))) {
@@ -121,19 +122,21 @@ export function PersonCard({
           onChange={(e) => update({ name: e.target.value })}
         />
         <button
+          ref={upArrow}
           type="button"
           className="button"
           aria-label={TEAM_SCREEN.moveUp}
-          disabled={first}
+          aria-disabled={first}
           onClick={() => move(-1)}
         >
           ↑
         </button>
         <button
+          ref={downArrow}
           type="button"
           className="button"
           aria-label={TEAM_SCREEN.moveDown}
-          disabled={last}
+          aria-disabled={last}
           onClick={() => move(1)}
         >
           ↓
@@ -144,26 +147,16 @@ export function PersonCard({
       </div>
 
       <div className="form-field-grid">
-        <Field label={TEAM_SCREEN.activeFrom}>
-          {(id) => (
-            <input
-              id={id}
-              type="date"
-              value={person.activeFrom ?? ''}
-              onChange={(e) => setDate('activeFrom', e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label={TEAM_SCREEN.activeTo}>
-          {(id) => (
-            <input
-              id={id}
-              type="date"
-              value={person.activeTo ?? ''}
-              onChange={(e) => setDate('activeTo', e.target.value)}
-            />
-          )}
-        </Field>
+        <DateField
+          label={TEAM_SCREEN.activeFrom}
+          value={person.activeFrom}
+          onChange={(activeFrom) => update({ activeFrom })}
+        />
+        <DateField
+          label={TEAM_SCREEN.activeTo}
+          value={person.activeTo}
+          onChange={(activeTo) => update({ activeTo })}
+        />
       </div>
 
       <div className="form-field-grid">

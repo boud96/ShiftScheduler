@@ -1,3 +1,4 @@
+import { MINUTES_PER_DAY } from '../calendar';
 import { CODE_NAMES, isShift } from '../codes';
 import type { MonthContext } from '../context';
 import { days as fmtDays, fmtH } from '../format';
@@ -5,7 +6,6 @@ import type { ShiftName } from '../types';
 import type { MustId, PersonStats, Sink } from './types';
 import { HARD } from './weights';
 
-const MINUTES_PER_DAY = 1440;
 /** M10: after a run of this many working days or more, one day off is too few. */
 const LONG_RUN = 6;
 /** M11: the days of a window, in which a weekly rest must lie. */
@@ -183,7 +183,9 @@ function failing(
     const message =
       `jen ${fmtH(longest)} h volna v kuse za 7 dní ` +
       `(min. ${fmtH(ctx.settings.weeklyRestHours)} h)`;
-    const days = span(Math.max(ctx.first, from), Math.min(ctx.days.length - 1, to + WEEK - 1));
+    // the days of the month of those windows; the window of the tail alone gives the first one
+    const last = Math.max(ctx.first, Math.min(ctx.days.length - 1, to + WEEK - 1));
+    const days = span(Math.max(ctx.first, from), last);
     report(sink, 'M11', p, days, message, HARD * count);
   }
   return count;
@@ -205,11 +207,18 @@ function failing(
  * rest counts whole, even if it begins before the window or ends after it: else an ordinary week
  * of R1 from Monday to Friday would fail from Sunday to Saturday, with its weekends split into
  * 30 h and 34 h. The windows checked are those with a day of the month that end by the end of the
- * day after the month; later ones are checked when the next month is planned.
+ * day after the month; later ones are checked when the next month is planned. So is the window of
+ * the tail's 7 days, which holds no day of the month, when the rest after the tail's last shift
+ * begins before the month: that rest runs into the month, so this month's first shifts decide the
+ * window, and the month before, which judged it too, could see only the day after it. Else this
+ * month could make that window fail where only the month before shows it. When the tail's last
+ * shift ends in the month (a night of its last day), every rest that overlaps the window lies
+ * before the month: the month before judged it as it is, and this month leaves it alone, since it
+ * could not change it.
  *
  * Each failing window costs HARD and a unit. Each stretch of failing windows in a row is one
- * finding, on the days of the month of those windows, quoting the longest rest that overlaps the
- * first of them.
+ * finding, on the days of the month of those windows (the window of the tail alone: the first day
+ * of the month), quoting the longest rest that overlaps the first of them.
  *
  * It runs once over the days: a rest of the minimum from the end of one shift at time a to the
  * start of the next at time b overlaps windows floor(a / day) - 6 to ceil(b / day) - 1, and the
@@ -228,14 +237,16 @@ export function weeklyRest(
   const { nextDay, restBefore } = ctx.people[p];
   const min = ctx.settings.weeklyRestHours * 60;
   const lastWindow = n + 1 - WEEK; // the last one, which ends with the day after the month
-  // the first window not yet judged: at the start, the first one with a day of the month
-  let open = Math.max(0, first + 1 - WEEK);
+  // the first window not yet judged: at the start, the one that ends on the last day of the tail
+  let open = Math.max(0, first - WEEK);
   let units = 0;
   // When the shifts so far have ended. -Infinity while none is known: the time before the first
   // shift then counts as a rest that began forever ago, long enough, and missing no window.
   let free = restBefore ?? -Infinity;
 
   for (let i = 0; i <= n; i++) {
+    // The tail's last shift ends in the month: the window of the tail's 7 days is not this month's.
+    if (i === first && free >= first * MINUTES_PER_DAY) open = Math.max(open, first + 1 - WEEK);
     const code = codeOn(row, n, nextDay, i);
     if (!isShift(code)) continue;
     const start = i * MINUTES_PER_DAY + times[2 * code];

@@ -1,5 +1,6 @@
 import { CODE_NAMES } from '../domain/codes';
 import { defaultSettings, newPerson } from '../domain/defaults';
+import { isDoctorNote } from '../domain/doctorNote';
 import type { AppData, ISODate, Person, Settings } from '../domain/types';
 
 /** The version of the save file format that this app writes. */
@@ -59,9 +60,18 @@ function isCalendarDate(text: string): boolean {
   );
 }
 
-/** The least a person must have to be one: an id of their own and a name. The rest is completed. */
+/**
+ * The least a person must have to be one: an id of their own and a name. The rest is completed.
+ * The plan is kept in plain objects keyed by person id, so an id may not name what every object
+ * has (`constructor`, `toString`, `__proto__`): reading it where the person has no entry would
+ * give that instead of nothing. The app makes ids that never do.
+ */
 const isPerson = (v: unknown): v is Json & { id: string; name: string } =>
-  isObject(v) && typeof v.id === 'string' && v.id !== '' && typeof v.name === 'string';
+  isObject(v) &&
+  typeof v.id === 'string' &&
+  v.id !== '' &&
+  !(v.id in Object.prototype) &&
+  typeof v.name === 'string';
 
 const isPeople = (v: unknown): v is Array<Json & { id: string; name: string }> =>
   Array.isArray(v) && v.every(isPerson) && new Set(v.map((p) => p.id)).size === v.length;
@@ -82,17 +92,6 @@ const isMonth = (v: unknown): boolean =>
 
 const isMonths = (v: unknown): v is AppData['months'] =>
   isObject(v) && Object.entries(v).every(([key, month]) => MONTH_KEY.test(key) && isMonth(month));
-
-const MINUTES_PER_DAY = 1440;
-
-/** A doctor's note: whole minutes from midnight, with `0 <= from < to <= 1440`. */
-const isDoctorNote = (v: unknown): boolean =>
-  isObject(v) &&
-  isWholeNumber(v.from) &&
-  isWholeNumber(v.to) &&
-  v.from >= 0 &&
-  v.from < v.to &&
-  v.to <= MINUTES_PER_DAY;
 
 /** The notes of one day: each is a real note, of whoever it is. */
 const isDoctorDay = (v: unknown): boolean => isObject(v) && Object.values(v).every(isDoctorNote);
@@ -185,8 +184,9 @@ function completePerson(given: Json & { id: string; name: string }): Person {
  * person who is not in the file is dropped, not refused (a cell of such a person is kept): the app
  * makes none, so it comes from a hand edit. A person is completed from the defaults where the file
  * lacks an entry (see `completePerson`), and so are the settings. Anything else is trusted as the
- * app wrote it. Keys the app does not know are dropped, so the result is exactly an `AppData`. A
- * file the app wrote always passes.
+ * app wrote it. Keys the app does not know are dropped at the top level and from a person itself;
+ * inside the settings, a person's preferences, allowance and starting counts, the cells, the
+ * months and the notes they are kept as they are. A file the app wrote always passes.
  *
  * Version 1, which Phase 1 wrote, is opened too. It differs from version 2 only by what it lacks:
  * the doctor's notes, the limits of a person, three settings and the wish W10. All of them are

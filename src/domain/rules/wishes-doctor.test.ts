@@ -364,7 +364,7 @@ const close = (a: number, b: number) =>
 function collisions(ctx: MonthContext, p: number, row: Uint8Array): number {
   const { doctorFrom, doctorTo } = ctx.people[p];
   const DAY_MINUTES = 24 * 60;
-  let found = 0;
+  let count = 0;
   for (let i = ctx.first; i < ctx.days.length; i++) {
     if (doctorFrom[i] < 0) continue;
     const lo = i * DAY_MINUTES + doctorFrom[i] - 60;
@@ -372,10 +372,10 @@ function collisions(ctx: MonthContext, p: number, row: Uint8Array): number {
     for (let d = Math.max(0, i - 2); d <= Math.min(row.length - 1, i + 1); d++) {
       if (!isShift(row[d])) continue;
       const { start, end } = ctx.settings.shifts[CODE_NAMES[row[d]] as ShiftName];
-      if (d * DAY_MINUTES + start < hi && d * DAY_MINUTES + end > lo) found++;
+      if (d * DAY_MINUTES + start < hi && d * DAY_MINUTES + end > lo) count++;
     }
   }
-  return found;
+  return count;
 }
 
 describe('W10 on rows of any kind', () => {

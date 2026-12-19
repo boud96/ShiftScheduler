@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { monthDays, monthOf } from './calendar';
 import type { DayInfo } from './calendar';
+import { buildMonthGrid } from './context';
 import { defaultSettings, newAppData } from './defaults';
+import { evaluateMonth } from './rules/evaluate';
 import { addCounts, historyCounts, isClaimed, monthCounts } from './history';
 import type {
   AppData,
@@ -65,11 +67,12 @@ describe('historyCounts', () => {
     expect(historyCounts(data, '2027-02', 'p1').nights).toBe(2);
   });
 
-  it.each([0, -3])('counts nothing when the window is %i months', (months) => {
+  // "six" is what a hand-edited file could hold: not a number, and none when read as one
+  it.each([0, -3, 'six'])('counts nothing when the window is %s months', (months) => {
     const data = newAppData();
     planMonths(data, '2027-01');
     put(data, '2027-01-05', 'p1', 'N');
-    data.settings.fairnessWindowMonths = months;
+    data.settings.fairnessWindowMonths = months as number;
     expect(historyCounts(data, '2027-02', 'p1')).toEqual(NONE);
   });
 
@@ -301,5 +304,40 @@ describe('addCounts', () => {
     expect(sum).not.toBe(a);
     expect(a).toEqual({ twelve: 1, nights: 2, holidayTwelve: 3, festive: 4 });
     expect(b).toEqual({ twelve: 10, nights: 20, holidayTwelve: 30, festive: 40 });
+  });
+});
+
+describe('monthCounts and the rules', () => {
+  it('count a month alike, so that W7 adds the months before to the month planned like to like', () => {
+    // W7 adds the counts of the months before (monthCounts, read from the stored cells) to those
+    // of the month being planned (the stats of the rules). December 2026 has holidays on the 24th
+    // to the 26th, and festive days on those and the 31st.
+    const data = newAppData();
+    put(data, '2026-12-24', 'p1', 'R12', true); // a claimed holiday shift
+    put(data, '2026-12-25', 'p1', 'N12'); // a holiday shift, not claimed, and a night
+    put(data, '2026-12-26', 'p2', 'N12', true); // a claimed night
+    put(data, '2026-12-28', 'p2', 'N'); // a night on a weekday
+    put(data, '2026-12-05', 'p3', 'R12'); // a Saturday: a 12-hour shift, and no holiday
+    put(data, '2026-12-31', 'p3', 'R1'); // a festive day that is no holiday
+    put(data, '2026-12-07', 'p4', 'DOV');
+    const g = buildMonthGrid(data, '2026-12');
+    const { persons } = evaluateMonth(g.ctx, g.rows);
+    g.personIds.forEach((id, k) => {
+      const stats = persons[k];
+      expect(monthCounts(data, '2026-12', id), id).toEqual({
+        twelve: stats.twelve - stats.claimedTwelve,
+        nights: stats.nights,
+        holidayTwelve: stats.holidayTwelve,
+        festive: stats.festive,
+      });
+    });
+    // and the month holds every kind of count
+    expect(monthCounts(data, '2026-12', 'p1')).toEqual(
+      counts({ twelve: 1, nights: 1, holidayTwelve: 2, festive: 2 }),
+    );
+    expect(monthCounts(data, '2026-12', 'p2')).toEqual(
+      counts({ twelve: 0, nights: 2, holidayTwelve: 1, festive: 1 }),
+    );
+    expect(monthCounts(data, '2026-12', 'p3')).toEqual(counts({ twelve: 1, festive: 1 }));
   });
 });

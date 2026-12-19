@@ -1,4 +1,4 @@
-import { TAIL_DAYS, addDays, monthDays, tailDays } from './calendar';
+import { MINUTES_PER_DAY, TAIL_DAYS, addDays, monthDays, tailDays } from './calendar';
 import type { DayInfo } from './calendar';
 import { Code, codeFromName, isAbsence, isShift, nameOf } from './codes';
 import type { CodeInt } from './codes';
@@ -18,12 +18,11 @@ import type {
 } from './types';
 
 /**
- * How many days before the tail `EnginePerson.restBefore` looks back on: a week. A shift that ended
- * before them leaves more than a week of rest before the first day of the tail, more than any
- * weekly rest asks for.
+ * How many days before the tail `EnginePerson.restBefore` looks back on: a week. A shift that began
+ * before them ended at least 162 h before the first day of the tail (a night of the day before
+ * them ends at 06:00 on their first day), far more than any weekly rest asks for.
  */
 export const REST_LOOK_BACK_DAYS = 7;
-const MINUTES_PER_DAY = 1440;
 
 /** One person as the rule engine sees them in a month. */
 export interface EnginePerson {

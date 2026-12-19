@@ -4,10 +4,14 @@ export function fmtH(h: number): string {
   return String(Math.round(h * 100) / 100).replace('.', ',');
 }
 
+/** The Czech form for a count of `n`: `one` for 1, `few` for 2 to 4, `many` for 0 and 5 or more. */
+function plural(n: number, one: string, few: string, many: string): string {
+  return n === 1 ? one : n >= 2 && n <= 4 ? few : many;
+}
+
 /** A number of days with the Czech plural: 1 den, 2-4 dny, 0 and 5 or more dní. */
 export function days(n: number): string {
-  const form = n === 1 ? 'den' : n >= 2 && n <= 4 ? 'dny' : 'dní';
-  return `${n} ${form}`;
+  return `${n} ${plural(n, 'den', 'dny', 'dní')}`;
 }
 
 /**
@@ -15,13 +19,8 @@ export function days(n: number): string {
  * směny, 0 and 5 or more dvanáctihodinových směn.
  */
 export function twelveShifts(n: number): string {
-  const form =
-    n === 1
-      ? 'dvanáctihodinová směna'
-      : n >= 2 && n <= 4
-        ? 'dvanáctihodinové směny'
-        : 'dvanáctihodinových směn';
-  return `${n} ${form}`;
+  const one = 'dvanáctihodinová směna';
+  return `${n} ${plural(n, one, 'dvanáctihodinové směny', 'dvanáctihodinových směn')}`;
 }
 
 /**
@@ -29,15 +28,12 @@ export function twelveShifts(n: number): string {
  * 5 or more víkendových směn.
  */
 export function weekendShifts(n: number): string {
-  const form =
-    n === 1 ? 'víkendová směna' : n >= 2 && n <= 4 ? 'víkendové směny' : 'víkendových směn';
-  return `${n} ${form}`;
+  return `${n} ${plural(n, 'víkendová směna', 'víkendové směny', 'víkendových směn')}`;
 }
 
 /** A number of nights with the Czech plural: 1 noční, 2-4 noční, 0 and 5 or more nočních. */
 export function nightShifts(n: number): string {
-  const form = n >= 1 && n <= 4 ? 'noční' : 'nočních';
-  return `${n} ${form}`;
+  return `${n} ${plural(n, 'noční', 'noční', 'nočních')}`;
 }
 
 /** A date `YYYY-MM-DD` as the Czech `D. M.`: `2027-01-04` gives `4. 1.`. */

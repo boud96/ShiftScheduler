@@ -191,6 +191,15 @@ describe('parseSaveFile', () => {
       expect(errorWith(edit)).toBe(CORRUPT);
     });
 
+    // The plan is kept in plain objects keyed by person id, where such an id would read what
+    // every object has: `doctor[date]['constructor']` would be a note on every day with one.
+    it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf'])(
+      'a person whose id %s names what every object has is corrupt',
+      (id) => {
+        expect(errorWith((raw) => { raw.people[0].id = id; })).toBe(CORRUPT);
+      },
+    );
+
     it('accepts no people and an empty name, and completes a person from the defaults', () => {
       expect(parsedWith((raw) => { raw.people = []; }).people).toEqual([]);
       const people = [{ id: 'a', name: '' }, { id: 'b', name: 'B' }];
@@ -742,7 +751,7 @@ describe('save file version 2', () => {
   });
 
   describe('person limits', () => {
-    /** The first two people after the first is given `value` as both limits, the second 3 and 0. */
+    /** The people of a file whose first person has `value` for both limits, the second 3 and 0. */
     function limitsWith(value: unknown): Person[] {
       return parsedWith((raw) => {
         raw.people[0].maxTwelve = value;

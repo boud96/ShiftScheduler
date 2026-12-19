@@ -90,14 +90,16 @@ afterEach(() => {
 });
 
 describe('the generator worker, with the real search', () => {
-  it('searches what it is sent: a report every 20000 iterations, then the best month', async () => {
+  it('searches what it is sent: a report every 5000 iterations, then the best month', async () => {
     const scope = await startWorker();
     const given = run();
     scope.send(given);
     const end = await scope.ended();
 
     const reports = scope.posted.flatMap((m) => (m.type === 'progress' ? [m.progress] : []));
-    expect(reports.map((progress) => progress.iteration)).toEqual([20_000, 40_000]);
+    expect(reports.map((progress) => progress.iteration)).toEqual([
+      5_000, 10_000, 15_000, 20_000, 25_000, 30_000, 35_000, 40_000,
+    ]);
     expect(end.type).toBe('done');
     if (end.type !== 'done') return;
     expect(end.result.iterations).toBe(40_000);
@@ -115,14 +117,14 @@ describe('the generator worker, with the real search', () => {
 
     expect(end.type).toBe('done');
     if (end.type !== 'done') return;
-    expect(end.result.iterations).toBe(20_000);
+    expect(end.result.iterations).toBe(5_000);
     expect(scope.posted.filter((m) => m.type === 'progress')).toHaveLength(1);
     expect(end.result.rows).toHaveLength(8);
   }, 30_000);
 });
 
 describe('the generator worker, with a search that is replaced', () => {
-  it('hands the run to the search: its seed, its cap, its budget and a report every 20000 iterations', async () => {
+  it('hands the run to the search: its seed, its cap, its budget and a report every 5000 iterations', async () => {
     const search = mockSearch();
     const scope = await startWorker();
     const given = run({ seed: 7, maxIterations: 123, timeBudgetMs: 456 });
@@ -138,7 +140,7 @@ describe('the generator worker, with a search that is replaced', () => {
       seed: 7,
       maxIterations: 123,
       timeBudgetMs: 456,
-      progressEvery: 20_000,
+      progressEvery: 5_000,
     });
     expect(onProgress).toBeTypeOf('function');
   });

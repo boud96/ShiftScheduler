@@ -347,7 +347,7 @@ describe('the grid', () => {
     expect(menu()).toBeInTheDocument();
   });
 
-  it('gives a cell a name for a tooltip and for the page readers: the person and the day', () => {
+  it('gives a cell a tooltip that names the person and the day', () => {
     renderMonth(plan(2));
     expect(cell('B', '2027-01-05')).toHaveAttribute('title', 'Operátor B · 5. 1.');
     expect(cell('A', '2026-12-31')).toHaveAttribute('title', 'Operátor A · 31. 12.');

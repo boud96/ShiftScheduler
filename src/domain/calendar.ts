@@ -17,6 +17,9 @@ export interface DayInfo {
 /** How many days of the previous month the rules look back on. */
 export const TAIL_DAYS = 7;
 
+/** The minutes of a day. Times are minutes from midnight, and 1440 is the end of the day. */
+export const MINUTES_PER_DAY = 1440;
+
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 const iso = (year: number, month: number, day: number): ISODate =>
   `${year}-${pad2(month)}-${pad2(day)}`;

@@ -326,10 +326,12 @@ describe('generator scenarios', () => {
 
   it.each(seeds([1]))(
     'q1-2027, seed %i: January to March one after another, each sound and with no must broken, ' +
-      'and over the quarter twelve-hour shifts within 2 of one another',
+      'none broken again by the month after it, and over the quarter twelve-hour shifts within 2 ' +
+      'of one another',
     async (seed) => {
       let data: AppData = scenario('q1-2027').data;
       const twelve = new Map<PersonId, number>(data.people.map((person) => [person.id, 0]));
+      let previous: MonthKey | null = null;
       for (const month of ['2027-01', '2027-02', '2027-03'] as MonthKey[]) {
         const g = buildMonthGrid(data, month);
         // the months before, generated and applied, are history: their record makes them count
@@ -349,6 +351,14 @@ describe('generator scenarios', () => {
         // as the app applies a generated month: its cells, and its record as a draft
         data = applyRows(data, month, r.rows, g.fixed);
         data = { ...data, months: { ...data.months, [month]: { status: 'draft', seed } } };
+        // The month before reads this one's first days (its last runs, rests and weekly rests end
+        // in them), and Kontrola shows it again as it is now: still with no must broken.
+        if (previous !== null) {
+          const before = buildMonthGrid(data, previous);
+          const again = evaluateMonth(before.ctx, before.rows, true);
+          expect(again.mustUnits, `${previous} after ${month}: ${musts(before, again)}`).toBe(0);
+        }
+        previous = month;
       }
       const allQuarter = data.people.filter(
         (person) =>
@@ -363,8 +373,8 @@ describe('generator scenarios', () => {
   );
 
   it.each(seeds([1]))(
-    'claimed-holiday, seed %i: C keeps the claimed R12 of New Year\'s Day and may have 4 ' +
-      'twelve-hour shifts, since the claim counts toward neither the minimum nor the maximum',
+    'claimed-holiday, seed %i: C keeps the claimed R12 of New Year\'s Day, has at most 4 ' +
+      'twelve-hour shifts with it, and no line about the minimum or the maximum of them',
     async (seed) => {
       const { g, rows, ev } = await generate('claimed-holiday', seed);
       expectSound(g, rows, ev);

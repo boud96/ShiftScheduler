@@ -4,10 +4,12 @@ test-results/
 playwright-report/
 coverage/
 
-# A save file holds the team's real names and data and must never be committed: under its default
-# name or a copy of it anywhere, and any JSON file at the root except the project's own.
-plan-smen*.json
-/*.json
+# A save file holds the team's real names and data and must never be committed, under its default
+# name (plan-smen.json) or any other: no JSON file anywhere, but the project's own three.
+*.json
 !/package.json
 !/package-lock.json
 !/tsconfig.json
+
+# The pages of the design's brainstorm, kept on this machine only (see the design).
+.superpowers/

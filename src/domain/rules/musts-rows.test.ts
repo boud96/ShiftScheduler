@@ -7,7 +7,7 @@ import { buildMonthGrid } from '../context';
 import type { MonthContext } from '../context';
 import { defaultSettings, newAppData } from '../defaults';
 import { days as fmtDays, fmtH } from '../format';
-import type { CodeName, ISODate, Settings, ShiftName } from '../types';
+import type { AppData, CodeName, ISODate, Settings, ShiftName } from '../types';
 import { runMusts, weeklyRest } from './restMusts';
 import type { Finding, MustId, PersonStats, Sink } from './types';
 import { HARD } from './weights';
@@ -287,26 +287,27 @@ describe('M11 and the last shift before the tail', () => {
 
   it('starts the rest at 06:00 on the first day of the tail after a night the day before', () => {
     // The night of Sun 24 ends at 06:00 on Mon 25: 32 h before the O of Tue 26, the longest rest
-    // in the 7 days from Tue 26.
+    // in the 7 days from Mon 25 and in those from Tue 26. Both windows fail at 32.5 h: the first
+    // because the R1 of Mon 1 cuts the rest after the N12 of Sat 30 to 24 h.
     const at = (hours: number) =>
       ctxFor('2027-02', [{ before: '- - - - - - N' }], { weeklyRestHours: hours });
     expect(at(32).people[0].restBefore).toBe(360);
     expect(found('M11', month, tail, at(32))).toEqual([]);
     expect(found('M11', month, tail, at(32.5))).toEqual([{
       rule: 'M11', severity: 'must', person: 0, days: [at(32.5).first],
-      message: 'jen 32 h volna v kuse za 7 dní (min. 32,5 h)', penalty: HARD,
+      message: 'jen 32 h volna v kuse za 7 dní (min. 32,5 h)', penalty: 2 * HARD,
     }]);
   });
   it('quotes a short rest that began before the tail, when it is the longest in the window', () => {
     // The O of Sun 24 January ends at 22:00, 2 h before the tail begins (`restBefore` is -120):
     // 32 h to the R1 of Tue 26, where nine days of R1 begin, with rests of 16 h between them. The
-    // windows from Tue 26 and from Wed 27 fail, and the longest rest of the first is the 32 h that
-    // began before the first day of the row.
+    // windows from Mon 25, Tue 26 and Wed 27 fail, and the longest rest of the first is the 32 h
+    // that began before the first day of the row.
     const k = ctxFor('2027-02', [{ before: '- - - - - - O' }]);
     expect(k.people[0].restBefore).toBe(-120);
     expect(found('M11', 'R1 R1 R1', '- R1 R1 R1 R1 R1 R1', k)).toEqual([{
       rule: 'M11', severity: 'must', person: 0, days: [k.first, k.first + 1],
-      message: 'jen 32 h volna v kuse za 7 dní (min. 35 h)', penalty: 2 * HARD,
+      message: 'jen 32 h volna v kuse za 7 dní (min. 35 h)', penalty: 3 * HARD,
     }]);
     // With no shift stored the week before, the time before the first R1 is unknown, so it counts
     // as rest that reaches the window from Tue 26: that one passes, the window from Wed 27 alone
@@ -322,32 +323,81 @@ describe('M11 and the last shift before the tail', () => {
     expect(none.people[0].restBefore).toBeNull();
     expect(found('M11', month, tail, none)).toEqual([]);
   });
-  it('fails in February too the window of 26 January to 1 February that fails in January', () => {
+  /** The M11 findings of `month`, built from `data` as the app builds it, with dates for days. */
+  const weeklyRestOf = (data: AppData, month: string) => {
+    const g = buildMonthGrid(data, month);
+    return rules(run(g.ctx, g.rows), 'M11').map((f) => ({
+      person: f.person,
+      dates: f.days.map((d) => g.ctx.days[d].date),
+      message: f.message,
+      penalty: f.penalty,
+    }));
+  };
+
+  /** A plan whose first person has `stored` codes. */
+  const planWith = (stored: Array<[ISODate, CodeName]>): AppData => {
+    const data = newAppData();
+    for (const [date, code] of stored) data.cells[date] = { p1: { code } };
+    return data;
+  };
+
+  const lastWeekOfJanuary = ['25', '26', '27', '28', '29', '30', '31'].map((d) => `2027-01-${d}`);
+
+  it('fails in February too the windows from 25 and 26 January that fail in January', () => {
     // N12 on Sun 24 January, Mon 25 off, then R1 at 06:00 on Tue 26: 24 h of rest. Short rests
     // follow up to the night of Mon 1 February, which ends on Tue 2.
-    const data = newAppData();
-    const stored: Array<[ISODate, CodeName]> = [
+    const data = planWith([
       ['2027-01-24', 'N12'], ['2027-01-26', 'R1'], ['2027-01-27', 'R1'], ['2027-01-28', 'O'],
       ['2027-01-30', 'R12'], ['2027-01-31', 'R12'], ['2027-02-01', 'N'],
-    ];
-    for (const [date, code] of stored) data.cells[date] = { p1: { code } };
-    const weeklyRestOf = (month: string) => {
-      const g = buildMonthGrid(data, month);
-      return rules(run(g.ctx, g.rows), 'M11').map((f) => ({
-        person: f.person,
-        dates: f.days.map((d) => g.ctx.days[d].date),
-        message: f.message,
-        penalty: f.penalty,
-      }));
-    };
+    ]);
     const message = 'jen 32 h volna v kuse za 7 dní (min. 35 h)';
     // January: the windows from Mon 25 and from Tue 26, the last that ends with 1 February
-    const january = ['25', '26', '27', '28', '29', '30', '31'].map((d) => `2027-01-${d}`);
-    expect(weeklyRestOf('2027-01')).toEqual([
-      { person: 0, dates: january, message, penalty: 2 * HARD },
+    expect(weeklyRestOf(data, '2027-01')).toEqual([
+      { person: 0, dates: lastWeekOfJanuary, message, penalty: 2 * HARD },
     ]);
-    // February: the window from Tue 26, whose rest before it began at 06:00 on Mon 25
-    expect(weeklyRestOf('2027-02')).toEqual([
+    // February: the same two, the first of them the 7 days of the tail, whose rest before it began
+    // at 06:00 on Mon 25. A finding names days of the month: 1 February.
+    expect(weeklyRestOf(data, '2027-02')).toEqual([
+      { person: 0, dates: ['2027-02-01'], message, penalty: 2 * HARD },
+    ]);
+  });
+
+  it("leaves to January the window of its last 7 days when they end with a night into February", () => {
+    // From Mon 25 January: R1, R1, O, a day off, R1, R1 and an N12 on Sun 31, after an R1 on Sun
+    // 24: rests of 16, 16, 24, 32, 16 and 28 h, none of 35. The N12 ends at 06:00 on 1 February,
+    // so every rest that overlaps the 7 days from Mon 25 lies before February: January judged
+    // that window as it is, and nothing in February can change it.
+    const k = ctxFor('2027-02', [{ before: '- - - - - - R1' }]);
+    const tail = 'R1 R1 O - R1 R1 N12';
+    expect(found('M11', '', tail, k)).toEqual([]);
+    // An R2 on Wed 3 February, 50 h after the N12: the window from Tue 26 has that rest
+    expect(found('M11', '- - R2', tail, k)).toEqual([]);
+    // An R1 on Tue 2 February, 24 h after the N12, is another matter: the window from Tue 26
+    // January to Mon 1 February holds no rest of 35 h then, and February decides that one.
+    expect(found('M11', '- R1', tail, k).map((f) => [f.days, f.penalty])).toEqual([
+      [[k.first], HARD],
+    ]);
+  });
+
+  it("fails in February the window of January's last 7 days whose rest February cuts short", () => {
+    // From Fri 22 January: R1, a day off, R12, O, a day off, R1, R1, O, a day off and R12 on Sun
+    // 31, with rests of 40, 20, 32, 16, 24 and 32 h. Alone, January breaks nothing: the time
+    // after the R12 of Sun 31 counts as rest. An R1 at 06:00 on Mon 1 February ends it after 12 h,
+    // and the window from Mon 25 January holds no rest of 35 h. January sees it in the day after
+    // the month, and so does February: its first shift is what breaks it.
+    const data = planWith([
+      ['2027-01-22', 'R1'], ['2027-01-24', 'R12'], ['2027-01-25', 'O'], ['2027-01-27', 'R1'],
+      ['2027-01-28', 'R1'], ['2027-01-29', 'O'], ['2027-01-31', 'R12'],
+    ]);
+    expect(weeklyRestOf(data, '2027-01')).toEqual([]);
+    expect(weeklyRestOf(data, '2027-02')).toEqual([]);
+
+    data.cells['2027-02-01'] = { p1: { code: 'R1' } };
+    const message = 'jen 32 h volna v kuse za 7 dní (min. 35 h)';
+    expect(weeklyRestOf(data, '2027-01')).toEqual([
+      { person: 0, dates: lastWeekOfJanuary, message, penalty: HARD },
+    ]);
+    expect(weeklyRestOf(data, '2027-02')).toEqual([
       { person: 0, dates: ['2027-02-01'], message, penalty: HARD },
     ]);
   });
@@ -357,8 +407,10 @@ describe('M11 and the last shift before the tail', () => {
  * M11 the slow way, straight from the rule: the rests are the gaps between the shifts, from the
  * end of the last shift before the tail (`restBefore`) or, if none is known, from forever, and up
  * to forever after the last shift. A window of 7 days is checked if it has a day of the month and
- * ends by the end of the day after the month, and it fails if no rest of the minimum overlaps it.
- * Each stretch of failing windows is a finding.
+ * ends by the end of the day after the month, and so is the window of the tail's 7 days when the
+ * shifts up to the tail's last day (`restBefore` among them) ended before the month. A window fails
+ * if no rest of the minimum overlaps it. Each stretch of failing windows is a finding, on its days
+ * of the month, or on the first one for the window of the tail alone.
  */
 function slowWeeklyRest(
   ctx: MonthContext,
@@ -381,9 +433,17 @@ function slowWeeklyRest(
   rests.push([free, Infinity]);
   const overlapping = (w: number) => rests.filter(([a, b]) => a < (w + 7) * DAY && b > w * DAY);
 
+  // when the shifts of the tail have ended, those before it among them
+  let tailEnd = restBefore ?? -Infinity;
+  for (let i = 0; i < ctx.first; i++) {
+    if (!isShift(row[i])) continue;
+    tailEnd = Math.max(tailEnd, i * DAY + shifts[CODE_NAMES[row[i]] as ShiftName].end);
+  }
+  const firstWindow = tailEnd < ctx.first * DAY ? ctx.first - 7 : ctx.first - 6;
+
   const failing: number[] = [];
   for (let w = 0; w + 7 <= n + 1; w++) {
-    if (w + 6 < ctx.first) continue;
+    if (w < firstWindow) continue;
     if (!overlapping(w).some(([a, b]) => b - a >= weeklyRestHours * 60)) failing.push(w);
   }
   const findings: Array<{ days: number[]; message: string; penalty: number }> = [];
@@ -392,7 +452,10 @@ function slowWeeklyRest(
     while (m + 1 < failing.length && failing[m + 1] === failing[m] + 1) m++;
     const longest = Math.max(0, ...overlapping(failing[k]).map(([a, b]) => b - a));
     findings.push({
-      days: range(Math.max(ctx.first, failing[k]), Math.min(n - 1, failing[m] + 6)),
+      days: range(
+        Math.max(ctx.first, failing[k]),
+        Math.max(ctx.first, Math.min(n - 1, failing[m] + 6)),
+      ),
       message: `jen ${fmtH(longest / 60)} h volna v kuse za 7 dní (min. ${fmtH(weeklyRestHours)} h)`,
       penalty: (m - k + 1) * HARD,
     });

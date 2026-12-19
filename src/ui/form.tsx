@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
+import type { ISODate } from '../domain/types';
 import type { Choice } from './text';
 
 // The pieces that the forms of the Team and the Rules screens are made of.
@@ -204,5 +205,76 @@ export function OptionalNumberField(props: OptionalNumberFieldProps) {
       onNumber={onChange}
       onEmpty={() => onChange(null)}
     />
+  );
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The stored date for what a date box holds: null when it is empty, never an empty text. Undefined
+ * when it holds anything but `YYYY-MM-DD` (a browser lets a year have more than four digits): that
+ * is not to be stored, and clearing the date instead would drop it unseen.
+ */
+function storedDate(text: string): ISODate | null | undefined {
+  if (text === '') return null;
+  return ISO_DATE.test(text) ? text : undefined;
+}
+
+interface DateFieldProps {
+  label: string;
+  /** The stored date; null where there is none, and the box is empty. */
+  value: ISODate | null;
+  /** Stores a date that is not the one stored, or null for a box that is emptied. */
+  onChange: (value: ISODate | null) => void;
+}
+
+/**
+ * A date that may be left out, such as the last day a person is in the team. What is typed stays
+ * in the box as it is: only a whole date is stored, and when the box is left it shows the date that
+ * is stored.
+ *
+ * A browser gives the empty text for a box that holds only some parts of a date (the year deleted
+ * to type it again), and says so in `validity.badInput`. That box is not empty, so it stores
+ * nothing: else the date would be gone while the box still shows most of it. Chromium sends a
+ * change when the first part of a date is deleted and none for the parts after it, so a box that
+ * is emptied part by part only says so when it is left: then it stores null.
+ */
+export function DateField({ label, value, onChange }: DateFieldProps) {
+  const [text, setText] = useState(value ?? '');
+  const [shown, setShown] = useState(value);
+  if (value !== shown) {
+    // The date changed other than by typing here, e.g. another plan was opened.
+    setShown(value);
+    setText(value ?? '');
+  }
+  return (
+    <Field label={label}>
+      {(id) => (
+        <input
+          id={id}
+          type="date"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (e.target.validity.badInput) return; // typed in part: no date, and not empty
+            const date = storedDate(e.target.value);
+            if (date !== undefined && date !== value) onChange(date);
+          }}
+          onBlur={(e) => {
+            const box = e.target;
+            if (box.validity.badInput) {
+              // Where the text is the stored one already, nothing is drawn again and the parts
+              // would stay: the box is told.
+              box.value = value ?? '';
+              setText(value ?? '');
+            } else if (box.value === '' && value !== null) {
+              onChange(null); // emptied part by part
+            } else {
+              setText(value ?? '');
+            }
+          }}
+        />
+      )}
+    </Field>
   );
 }

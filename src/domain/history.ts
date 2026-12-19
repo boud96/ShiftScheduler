@@ -65,7 +65,9 @@ export function monthCounts(data: AppData, month: MonthKey, personId: PersonId):
 /**
  * What the person has already worked, as far as W7 is concerned, when `month` is planned: the sum
  * of `monthCounts` over the planned months among the `settings.fairnessWindowMonths` months before
- * `month`. The window is at most 24 months, whatever the setting says, and 0 or less means none.
+ * `month`. The window is at most 24 months, whatever the setting says, and 0 or less means none. A
+ * setting that is no number, which only a hand-edited file holds, counts as JavaScript reads it as
+ * a number: `"6"` as 6, and `"six"` as none.
  *
  * A planned month is one with a record in `data.months`: the app writes it when it generates a
  * month, and a closed month has one too. A draft counts as much as a closed month. A month without

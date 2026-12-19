@@ -111,6 +111,23 @@ describe('parseTsv', () => {
   it('keeps the cells as they are, spaces included', () => {
     expect(parseTsv(' a \t b ')).toEqual([[' a ', ' b ']]);
   });
+  // Excel puts a cell that holds a line break (Alt+Enter) in quotes, with its quotes doubled.
+  it('reads a quoted cell with a line break as one cell, without its quotes', () => {
+    expect(parseTsv('"L 8-12\nzubař"\tx\tDOV\r\nMD\t\tOP\r\n')).toEqual([
+      ['L 8-12\nzubař', 'x', 'DOV'],
+      ['MD', '', 'OP'],
+    ]);
+    expect(parseTsv('x\t"a\r\nb"\n"c\nd"')).toEqual([['x', 'a\r\nb'], ['c\nd']]);
+  });
+  it('reads two quotes in a quoted cell as one', () => {
+    expect(parseTsv('"a ""b""\nc"\tx')).toEqual([['a "b"\nc', 'x']]);
+  });
+  it('keeps the quotes of a cell that is not quoted from end to end', () => {
+    expect(parseTsv('a"b\t"c" d\nx')).toEqual([['a"b', '"c" d'], ['x']]);
+  });
+  it('keeps a quote that is never closed as it is, and splits the rest as before', () => {
+    expect(parseTsv('"abc\tx\ny')).toEqual([['"abc', 'x'], ['y']]);
+  });
 });
 
 describe('planPaste', () => {
@@ -195,6 +212,46 @@ describe('planPaste', () => {
       const plan = planJan(d, ids[7], jan(1), 'Operátor 8\tx\nOperátor 9\tDOV');
       expect(plan.writes).toEqual([{ personId: ids[7], date: jan(1), code: 'x' }]);
       expect(plan.ignored).toEqual([{ row: 1, col: 1, value: 'DOV' }]);
+    });
+    // The sheet of requests has a total row at the bottom (spec §7.4), selected with the block:
+    // on a first day that nobody asked for, the total is the only value of the first column.
+    it('is a day column when its only value is a number, as the total of a day without requests', () => {
+      const { d, ids } = team();
+      const plan = planJan(d, ids[0], jan(1), '\tx\tDOV\r\n\t\tMD\r\n\tDOV\t\r\n0\t2\t2');
+      expect(plan.namesColumn).toBe(false);
+      expect(plan.writes).toEqual([
+        { personId: ids[0], date: jan(2), code: 'x' },
+        { personId: ids[0], date: jan(3), code: 'DOV' },
+        { personId: ids[1], date: jan(3), code: 'MD' },
+        { personId: ids[2], date: jan(2), code: 'DOV' },
+      ]);
+      expect(plan.ignored).toEqual([
+        { row: 3, col: 0, value: '0' },
+        { row: 3, col: 1, value: '2' },
+        { row: 3, col: 2, value: '2' },
+      ]);
+    });
+    it('is still names with a total under them', () => {
+      const { d, ids } = team();
+      const plan = planJan(d, ids[0], jan(1), 'Operátor 1\tx\nOperátor 2\tDOV\n2\t2');
+      expect(plan.namesColumn).toBe(true);
+      expect(plan.writes).toEqual([
+        { personId: ids[0], date: jan(1), code: 'x' },
+        { personId: ids[1], date: jan(1), code: 'DOV' },
+      ]);
+      expect(plan.ignored).toEqual([{ row: 2, col: 1, value: '2' }]);
+    });
+    it('keeps a cell with a line break in its row, as Excel copies it, and lists it', () => {
+      const { d, ids } = team();
+      const plan = planJan(d, ids[0], jan(1), '"L 8-12\nzubař"\tx\tDOV\r\nMD\t\tOP\r\n');
+      expect(plan.writes).toEqual([
+        { personId: ids[0], date: jan(2), code: 'x' },
+        { personId: ids[0], date: jan(3), code: 'DOV' },
+        { personId: ids[1], date: jan(1), code: 'MD' },
+        { personId: ids[1], date: jan(3), code: 'OP' },
+      ]);
+      expect(plan.ignored).toEqual([{ row: 0, col: 0, value: 'L 8-12\nzubař' }]);
+      expect(plan.namesColumn).toBe(false);
     });
     it('is reported in namesColumn: true only when it was left out as names', () => {
       const { d, ids } = team();
@@ -788,6 +845,17 @@ describe("planPaste, doctor's notes", () => {
         { row: 0, col: 0, value: 'L 8' },
         { row: 1, col: 0, value: 'L' },
         { row: 2, col: 0, value: ' l8:30-' },
+      ]);
+    });
+    it('is names when a value is an L and a word, as a note is written without its time', () => {
+      // Only an L and a digit starts like a note: `L dopoledne` (L in the morning) is no day value
+      // there, and a name written with an initial must not be taken for one either.
+      const { d, ids } = team();
+      const plan = planJan(d, ids[0], jan(1), 'L dopoledne\tx\nOperátor 2\tDOV');
+      expect(plan.namesColumn).toBe(true);
+      expect(plan.writes).toEqual([
+        { personId: ids[0], date: jan(1), code: 'x' },
+        { personId: ids[1], date: jan(1), code: 'DOV' },
       ]);
     });
     it('is names when its values are words, also words that start with an L', () => {

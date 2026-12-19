@@ -1,6 +1,7 @@
 import { addDays, monthDays, tailDays } from '../domain/calendar';
 import { codeFromName, isShift, nameOf } from '../domain/codes';
 import { buildMonthGrid } from '../domain/context';
+import { isDoctorNote } from '../domain/doctorNote';
 import { clock } from '../domain/format';
 import type {
   AppData,
@@ -41,9 +42,11 @@ const DOCTOR = new RegExp(
 export function parseDoctor(value: string): DoctorNote | null {
   const match = DOCTOR.exec(value.trim());
   if (match === null) return null;
-  const from = Number(match[1]) * 60 + Number(match[2] ?? 0);
-  const to = Number(match[3]) * 60 + Number(match[4] ?? 0);
-  return from < to && to <= 1440 ? { from, to } : null;
+  const note = {
+    from: Number(match[1]) * 60 + Number(match[2] ?? 0),
+    to: Number(match[3]) * 60 + Number(match[4] ?? 0),
+  };
+  return isDoctorNote(note) ? note : null;
 }
 
 /**
@@ -74,15 +77,63 @@ export function personRowTsv(data: AppData, month: MonthKey, personId: PersonId)
     .join('\t');
 }
 
+/** Whether a cell of `text` ends at index `i`: at the end of the text, a tab or a line break. */
+function endsCell(text: string, i: number): boolean {
+  const c = text[i];
+  return i >= text.length || c === '\t' || c === '\n' || (c === '\r' && text[i + 1] === '\n');
+}
+
+/**
+ * The cell of `text` that starts at index `from`, and the index where it ends. A cell quoted from
+ * end to end loses its quotes, and its doubled quotes are single; any other cell, one whose quote
+ * is never closed or is followed by more text included, is taken as it is.
+ */
+function readTsvCell(text: string, from: number): [value: string, end: number] {
+  if (text[from] === '"') {
+    let value = '';
+    let i = from + 1;
+    for (;;) {
+      const quote = text.indexOf('"', i);
+      if (quote < 0) break; // never closed
+      if (text[quote + 1] === '"') {
+        value += text.slice(i, quote + 1); // a doubled quote is one
+        i = quote + 2;
+        continue;
+      }
+      if (endsCell(text, quote + 1)) return [value + text.slice(i, quote), quote + 1];
+      break; // more text after the quote: the cell is not quoted from end to end
+    }
+  }
+  let end = from;
+  while (!endsCell(text, end)) end++;
+  return [text.slice(from, end), end];
+}
+
 /**
  * Splits text copied from Excel into rows of cells: rows are separated by `\n` or `\r\n`, cells by
  * a tab. One empty line at the very end is the newline after the last row, so it is not a row.
  * Empty cells and the spaces in a cell are kept.
+ *
+ * Excel puts a cell that holds a line break (Alt+Enter) in quotes, with each quote in it doubled.
+ * Such a cell is one cell, without those quotes, and its line break ends no row. A cell that is not
+ * quoted from end to end keeps its quotes as they are.
  */
 export function parseTsv(text: string): string[][] {
-  const lines = text.split(/\r?\n/);
-  if (lines[lines.length - 1] === '') lines.pop();
-  return lines.map((line) => line.split('\t'));
+  const rows: string[][] = [];
+  let i = 0;
+  while (i < text.length) {
+    const cells: string[] = [];
+    for (;;) {
+      const [value, end] = readTsvCell(text, i);
+      cells.push(value);
+      i = end;
+      if (text[i] !== '\t') break; // the end of the row
+      i++;
+    }
+    i += text[i] === '\r' ? 2 : 1; // the line break, \r\n or \n, if any
+    rows.push(cells);
+  }
+  return rows;
 }
 
 export interface PastePlan {
@@ -126,17 +177,23 @@ function readCell(value: string): Cell {
 /** A value that starts like a doctor's note, an `L` and a digit, whether or not it is a note. */
 const LOOKS_LIKE_NOTE = /^L\s*\d/i;
 
+/** A plain number, such as a total: `0`, `12`, `7,5`. */
+const NUMBER = /^\d+(?:[.,]\d+)?$/;
+
 /**
- * The first column holds names, not days, when it has a value and none of its values is a code, a
- * doctor's note or a value that starts like one (`L 8`, a note whose end is missing: a mistake in
- * a day, and no name). An empty first column is a day column: a copied row whose first day is
- * empty starts that way, and so does one whose first day is a note. The value that starts like a
- * note and is none is listed in `ignored`, as any value that is no use.
+ * The first column holds names, not days, when it has a value that is no number and none of its
+ * values is a code, a doctor's note or a value that starts like one (`L 8`, a note whose end is
+ * missing: a mistake in a day, and no name). A number tells nothing either way: a name is none,
+ * and a day column holds one in the total row at the bottom of the sheet of requests, the only
+ * value of a first day that nobody asked for. An empty first column is a day column: a copied row
+ * whose first day is empty starts that way, and so does one whose first day is a note. The value
+ * that starts like a note and is none is listed in `ignored`, as any value that is no use.
  */
 function hasNamesColumn(rows: string[][]): boolean {
   const filled = rows
-    .map((cells) => (LOOKS_LIKE_NOTE.test(cells[0].trim()) ? 'day' : readCell(cells[0]).kind))
-    .filter((kind) => kind !== 'empty');
+    .map((cells) => cells[0].trim())
+    .filter((value) => value !== '' && !NUMBER.test(value))
+    .map((value) => (LOOKS_LIKE_NOTE.test(value) ? 'day' : readCell(value).kind));
   return filled.length > 0 && filled.every((kind) => kind === 'other');
 }
 
@@ -151,9 +208,9 @@ function hasNamesColumn(rows: string[][]): boolean {
  * `parseDoctor`) to `doctorWrites`, both under the same rules: the same people and the same days. A
  * value that is neither, and a value that has no person (a row beyond the last person, or a start
  * person who is not in the month grid) or no valid date, is listed in `ignored`. A first column
- * holding at least one value, and only values that are not codes, are not notes and do not start
- * like a note (an `L` and a digit), is taken for names and left out, unlisted; `namesColumn` says
- * so. `data` is not changed.
+ * holding at least one value that is no number, and only values that are not codes, are not notes
+ * and do not start like a note (an `L` and a digit), is taken for names and left out, unlisted;
+ * `namesColumn` says so (see `hasNamesColumn`). `data` is not changed.
  */
 export function planPaste(
   data: AppData,

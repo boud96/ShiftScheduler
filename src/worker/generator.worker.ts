@@ -7,10 +7,14 @@ import type { FromWorker, ToWorker } from './protocol';
 
 /**
  * Iterations between two progress reports. The search lets the worker read messages at each, with
- * setTimeout(0), which a browser clamps to at least 4 ms: a report every 2000 iterations (about
- * 10 ms of searching) would spend a third of the time waiting.
+ * setTimeout(0), which a browser clamps to at least 4 ms, so a report costs some searching. A stop
+ * is read there too, so the reports also set how long `Zastavit` takes to act. An iteration took
+ * about 60 µs on a laptop in November 2026: 5000 of them are about 0.3 s between two reports, and
+ * the wait at a report about 1 % of the time (about 3 % on a desktop twice as fast). At 20,000
+ * iterations, which Phase 1 chose when an iteration took a fraction of that, the stop took up to
+ * a second or more.
  */
-const PROGRESS_EVERY = 20_000;
+const PROGRESS_EVERY = 5_000;
 
 const post = (message: FromWorker): void => self.postMessage(message);
 

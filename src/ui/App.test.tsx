@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import type { ComponentProps } from 'react';
@@ -13,10 +13,12 @@ import { newAppData } from '../domain/defaults';
 import type { AppData } from '../domain/types';
 import { SaveFileError, serialize } from '../storage/saveFile';
 import { PLAN_ERROR, TAB_PANEL_SOON } from './text';
+import { fileOf, stubPickers } from '../test/fileSystemAccess';
 
 afterEach(() => {
   vi.restoreAllMocks(); // the spies
   vi.useRealTimers(); // the clock
+  vi.unstubAllGlobals(); // the pickers of File System Access
 });
 
 const CONFIRM_OPEN = 'Změny, které nejsou uložené do souboru, se ztratí. Otevřít jiný soubor?';
@@ -615,6 +617,28 @@ describe('a page that cannot be drawn', () => {
     expect(screen.getByText('Plán je vidět')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('tab', { name: 'Měsíc' })).toBeInTheDocument();
+  });
+
+  it('lets the file go on Začít nový: the file keeps its plan, and the new plan is in no file', async () => {
+    quietConsole();
+    // The clock of the auto-save, which would write 1 s after the new plan
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { open } = stubPickers();
+    const file = fileOf('smeny.json', brokenPlan());
+    open.mockResolvedValueOnce([file.handle]);
+    renderApp(browserStorage(), { month: Fragile });
+    await act(async () => {
+      fireEvent.click(openButton());
+    });
+    expect(screen.getByText('Plán se nepodařilo zobrazit.')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(newButton());
+    });
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.getByText('Plán je vidět')).toBeInTheDocument();
+    expect(screen.getByText('Změny nejsou uložené do souboru')).toBeInTheDocument();
+    expect(file.state.writes).toEqual([]);
   });
 
   it('draws the page again with the plan of a file: Otevřít soubor', async () => {
