@@ -6,7 +6,7 @@ import { evaluateMonth } from '../domain/rules/evaluate';
 import { Code, isShift } from '../domain/codes';
 import { syntheticTeam } from '../test/team';
 import { SearchState } from './state';
-import { breaksHardMust, leavesTooLittleRest, proposeMove } from './moves';
+import { breaksHardMust, leavesTooLittleRest, proposeAnyMove, proposeMove } from './moves';
 import type { Move } from './moves';
 import { construct } from './construct';
 import { search } from './search';
@@ -52,10 +52,8 @@ describe('generator core', () => {
     const st = new SearchState(g.ctx, g.rows, g.fixed);
     const rnd = mulberry32(17);
     construct(st, rnd);
-    // While no must that costs HARD is broken, proposeMove skips the moves that would break one,
-    // such as a night on the last day before an x: propose as if one were broken, so that the walk
-    // takes such moves too.
-    const anyMove = Object.create(st, { score: { get: () => HARD } }) as SearchState;
+    // proposeMove skips the moves that would break a must that costs HARD, such as a night on the
+    // last day before an x: propose without that pre-filter, so that the walk takes such moves too.
     const last = g.ctx.days.length - 1;
     const atTheEnd = (rows: Uint8Array[]) =>
       evaluateMonth(g.ctx, rows, true).findings.filter(
@@ -63,7 +61,7 @@ describe('generator core', () => {
       ).length;
     let seen = 0;
     for (let i = 0; i < 3000; i++) {
-      const m = proposeMove(anyMove, rnd); if (!m) continue;
+      const m = proposeAnyMove(st, rnd); if (!m) continue;
       st.tryMove(m);
       const full = evaluateMonth(g.ctx, st.rows);
       expect(st.score).toBe(full.score);
@@ -359,14 +357,14 @@ describe('rest pre-filter', () => {
     const rnd = mulberry32(31);
     const st = new SearchState(g.ctx, randomRows(g, rnd), g.fixed);
     expect(restFindings(g.ctx, st.rows)).toEqual([]);
-    // with a HARD must broken, every pick is proposed, those that leave too little rest too
+    // with no pre-filter every pick is proposed, those that leave too little rest too
     expect(st.score).toBeGreaterThan(HARD);
 
     let flagged = 0;
     let passed = 0;
     let atTheEnd = 0;
     for (let k = 0; k < 2000; k++) {
-      const m = proposeMove(st, rnd);
+      const m = proposeAnyMove(st, rnd);
       if (!m) continue;
       const verdict = leavesTooLittleRest(st, m);
       st.tryMove(m);
@@ -402,18 +400,37 @@ describe('rest pre-filter', () => {
     },
   );
 
+  it('proposes no move that leaves under 11 h of rest, whatever the score of the month', () => {
+    const { data, month } = scenario('jan2027');
+    const g = buildMonthGrid(data, month);
+    const rnd = mulberry32(33);
+    const st = new SearchState(g.ctx, randomRows(g, rnd), g.fixed);
+    // a month with a HARD must broken: no search guard against the musts is on
+    expect(st.score).toBeGreaterThan(HARD);
+
+    let proposed = 0;
+    for (let k = 0; k < 3000; k++) {
+      const m = proposeMove(st, rnd);
+      if (!m) continue;
+      proposed++;
+      expect(leavesTooLittleRest(st, m), JSON.stringify(m)).toBe(false);
+      st.tryMove(m);
+      if (rnd() < 0.5) st.commit();
+      else st.revert();
+    }
+    expect(proposed).toBeGreaterThan(1000);
+  });
+
   it('skips, while no HARD must is broken, the moves that leave under 11 h of rest', () => {
     const g = jan();
     const st = new SearchState(g.ctx, g.rows, g.fixed);
     const rnd = mulberry32(32);
     construct(st, rnd);
     expect(st.score).toBeLessThan(HARD / 2);
-    // the same month as if a HARD must were broken: nothing is skipped in it
-    const unfiltered = Object.create(st, { score: { get: () => HARD } }) as SearchState;
 
     let skipped = 0;
     for (let k = 0; k < 3000; k++) {
-      const u = proposeMove(unfiltered, rnd);
+      const u = proposeAnyMove(st, rnd);
       if (u && leavesTooLittleRest(st, u)) skipped++;
       const m = proposeMove(st, rnd);
       if (!m) continue;
@@ -461,15 +478,14 @@ describe('pre-filter of the musts that cost HARD', () => {
       const rnd = mulberry32(43);
       construct(st, rnd);
       expect(st.score).toBeLessThan(HARD / 2);
-      // as if a HARD must were broken: every pick is proposed, those that break one too
-      const unfiltered = Object.create(st, { score: { get: () => HARD } }) as SearchState;
+      // with no pre-filter every pick is proposed, those that break a must too
 
       const kinds = new Set<Move['kind']>();
       const broken = new Set<RuleId>();
       let breaking = 0;
       let keeping = 0;
       for (let k = 0; k < 3000; k++) {
-        const m = proposeMove(unfiltered, rnd);
+        const m = proposeAnyMove(st, rnd);
         if (!m) continue;
         kinds.add(m.kind);
         const verdict = breaksHardMust(st, m);

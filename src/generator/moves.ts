@@ -206,6 +206,8 @@ export function leavesTooLittleRest(st: SearchState, m: Move): boolean {
  */
 interface Guard {
   rest: Uint8Array;
+  /** Whether a pick is also refused for breaking another must that costs HARD, not a rest alone. */
+  hard: boolean;
   after: [Uint8Array, Uint8Array];
   stats: PersonStats;
 }
@@ -218,6 +220,7 @@ function guardOf(ctx: MonthContext): Guard {
     const n = ctx.days.length;
     guard = {
       rest: restTable(ctx),
+      hard: true,
       after: [new Uint8Array(n), new Uint8Array(n)],
       stats: {
         hours: 0,
@@ -370,9 +373,13 @@ function fits(code: number, weekday: boolean): boolean {
   return code === Code.EMPTY || (weekday ? isWeekdayShift(code) : isTwelveShift(code));
 }
 
-/** Whether a pick is to be skipped: with a guard, one that breaks a must that costs HARD. */
+/**
+ * Whether a pick is to be skipped: with a guard, one that leaves under 11 h of rest, and, while
+ * the guard is `hard`, one that breaks any must that costs HARD.
+ */
 function skipped(guard: Guard | null, st: SearchState, m: Move): boolean {
-  return guard !== null && breaksHard(guard, st, m);
+  if (guard === null) return false;
+  return guard.hard ? breaksHard(guard, st, m) : breaksRest(guard.rest, st, m);
 }
 
 function swapDay(st: SearchState, rnd: () => number, guard: Guard | null): Move | null {
@@ -552,12 +559,22 @@ function exchange(st: SearchState, rnd: () => number, guard: Guard | null): Move
  * and the search keeps such a move with probability exp(-HARD / 2 / T), which is 0 at every
  * temperature it uses (it starts each segment at 60). It skips a pick that leaves a rest under
  * 11 h too, which M2 may only warn of: the generator keeps every rest at 11 h or more (ruling
- * R31). With a higher score a move might mend a broken HARD must as it breaks another, so every
- * pick is proposed.
+ * R31). With a higher score a move might mend a broken HARD must as it breaks another, so only
+ * the rest is guarded: every other pick is proposed, whatever the score.
  */
 export function proposeMove(st: SearchState, rnd: () => number): Move | null {
+  const guard = guardOf(st.ctx);
+  guard.hard = st.score < HARD / 2;
+  return propose(st, rnd, guard);
+}
+
+/** `proposeMove` with no pre-filter at all, which tests use to see every kind of pick. */
+export function proposeAnyMove(st: SearchState, rnd: () => number): Move | null {
+  return propose(st, rnd, null);
+}
+
+function propose(st: SearchState, rnd: () => number, guard: Guard | null): Move | null {
   if (st.rows.length === 0) return null; // nobody in the team this month
-  const guard = st.score < HARD / 2 ? guardOf(st.ctx) : null;
   const r = rnd();
   if (r < SWAP_DAY_BELOW) return swapDay(st, rnd, guard);
   if (r < SET_BELOW) return setCell(st, rnd, guard);
