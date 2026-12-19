@@ -135,3 +135,37 @@ test("a Tab that scrolls the grid to a note's cell still shows its window, under
   expect(Math.abs(box.x - at.x)).toBeLessThan(2);
   expect(Math.abs(box.y - (at.y + at.height))).toBeLessThan(6);
 });
+
+test("the note's window opens above its cell when it does not fit under it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(fileUrl);
+  await page.getByRole('button', { name: 'Začít nový' }).click();
+  await goToMonth(page, 'Leden 2027');
+  const month = page.getByRole('tabpanel', { name: 'Měsíc', exact: true });
+  // The last person's row, and a note of the most characters there are.
+  const cell = month.getByTestId('cell-p8-2027-01-20');
+  const text = 'Výměna směny s B: dopoledne v kanceláři, odpoledne doma. '.repeat(4).slice(0, 200);
+  expect(text).toHaveLength(200);
+  await cell.click();
+  await page.getByRole('menuitem', { name: 'Poznámka…' }).click();
+  await page.getByRole('textbox', { name: 'Poznámka' }).fill(text);
+  await page.getByRole('button', { name: 'Uložit poznámku' }).click();
+
+  // A short window, as a laptop at 150 % leaves: the row is just above its bottom, with the page
+  // scrolled to its top.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const row = (await cell.boundingBox())!;
+  const height = Math.ceil(row.y + row.height + 60);
+  await page.setViewportSize({ width: 1280, height });
+  await page.mouse.move(0, 0);
+  await cell.hover();
+  const tip = page.getByRole('tooltip');
+  await expect(tip).toHaveText(text);
+  const at = (await cell.boundingBox())!;
+  const box = (await tip.boundingBox())!;
+  expect(at.y + at.height + box.height).toBeGreaterThan(height); // there is no room under the cell
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(height);
+  expect(Math.abs(box.y + box.height - at.y)).toBeLessThan(6); // just above the cell
+  expect(Math.abs(box.x - at.x)).toBeLessThan(2);
+});

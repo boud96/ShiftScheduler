@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FocusEvent, MouseEvent, RefObject } from 'react';
 import type { DayInfo } from '../../domain/calendar';
 import { shiftOf } from '../../domain/cell';
@@ -49,19 +49,54 @@ function dayClasses(day: DayInfo): (string | false)[] {
   return [!day.inMonth && 'tail', day.dayType === 'twelve' && 'twelve'];
 }
 
-/** Where the window of a cell's note goes: under the cell, in window coordinates. */
+/** The window of a cell's note, asked for by the pointer or the focus on the cell. */
 interface CellTip {
   id: string;
-  top: number;
-  left: number;
-  /** The cell, and where it was when the window was placed: a scroll that moves it ends the window. */
+  /**
+   * The cell, and where it was in the browser's window when the note's window was placed beside
+   * it: a scroll that moves the cell ends the note's window.
+   */
   cell: HTMLElement;
-  origin: { bottom: number; left: number };
+  origin: { top: number; bottom: number; left: number };
 }
 
 function tipAt(e: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>, id: string): CellTip {
   const at = e.currentTarget.getBoundingClientRect();
-  return { id, top: at.bottom + 2, left: at.left, cell: e.currentTarget, origin: { bottom: at.bottom, left: at.left } };
+  return { id, cell: e.currentTarget, origin: { top: at.top, bottom: at.bottom, left: at.left } };
+}
+
+/** The space between a cell and the window of its note. */
+const TIP_GAP = 2;
+
+interface NoteWindowProps {
+  id: string;
+  text: string;
+  /** Where its cell was when it was asked for (`CellTip`), or null while it is not. */
+  at: CellTip['origin'] | null;
+  hidden: boolean;
+}
+
+/**
+ * The window of a cell's note: under the cell, or above it when it does not fit under it in the
+ * browser's window. It is placed before the page is painted, each time it is shown beside a cell,
+ * for its height is known only then.
+ */
+function NoteWindow({ id, text, at, hidden }: NoteWindowProps) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const tip = box.current;
+    if (tip === null || at === null || hidden) return;
+    const height = tip.getBoundingClientRect().height;
+    const below = at.bottom + TIP_GAP;
+    const fits = below + height <= window.innerHeight;
+    tip.style.top = `${fits ? below : Math.max(0, at.top - TIP_GAP - height)}px`;
+    tip.style.left = `${at.left}px`;
+  }, [at, hidden, text]);
+  return (
+    <div ref={box} id={id} role="tooltip" className="month-note-window" hidden={hidden}>
+      {text}
+    </div>
+  );
 }
 
 /** A corner marker of a cell: a small mark that has a name for the page's readers. */
@@ -315,15 +350,12 @@ export function Grid(props: GridProps) {
         </button>
         {text !== undefined && <span id={titleId} hidden>{title}</span>}
         {text !== undefined && (
-          <div
+          <NoteWindow
             id={tipId}
-            role="tooltip"
-            className="month-note-window"
+            text={text}
+            at={tip === null ? null : tip.origin}
             hidden={open || tip === null}
-            style={tip === null ? undefined : { top: tip.top, left: tip.left }}
-          >
-            {text}
-          </div>
+          />
         )}
         {open && (
           <CellMenu

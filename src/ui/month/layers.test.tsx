@@ -235,6 +235,29 @@ it('hides the note window of a cell when the page is resized', async () => {
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
 
+it('opens the note window under its cell, or above it when there is no room under it', async () => {
+  // The cell is 30 px high and the note window 120 px; the window of jsdom is 768 px high.
+  let top = 100;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const cellTop = this.getAttribute('data-testid')?.startsWith('cell-') ? top : null;
+    const tip = this.getAttribute('role') === 'tooltip';
+    const [y, height] = cellTop !== null ? [cellTop, 30] : [0, tip ? 120 : 0];
+    return { top: y, bottom: y + height, left: 200, right: 234, width: 34, height } as DOMRect;
+  });
+  const data = plan(1);
+  (data.cells[MONDAY] ??= {}).A = { code: 'R1', note: 'Výměna s B' };
+  renderMonth(data);
+  await userEvent.hover(cell('A', MONDAY));
+  expect(screen.getByRole('tooltip').style.top).toBe('132px'); // 100 + 30 + 2: under it
+  expect(screen.getByRole('tooltip').style.left).toBe('200px');
+  await userEvent.unhover(cell('A', MONDAY));
+
+  top = 640; // 640 + 30 + 2 + 120 = 792: no room under it
+  await userEvent.hover(cell('A', MONDAY));
+  expect(screen.getByRole('tooltip').style.top).toBe('518px'); // 640 - 2 - 120: above it
+  expect(screen.getByRole('tooltip').style.left).toBe('200px');
+});
+
 // The keyboard paths of the three forms: where the focus goes, Escape, and Tab past the last control.
 it.each([
   ['Přesčas…', () => screen.getByLabelText('od', { exact: true }), 'Uložit přesčas'],
