@@ -17,8 +17,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * The rules that the team lead can change: the numbers of the musts. The checks of the Měsíc tab
- * and the generator read what is chosen here.
+ * The rules that the team lead can change: the numbers of the rules. The checks of the Měsíc tab
+ * read what is chosen here, and so would the hidden generator, which nothing in the page starts.
  */
 export function RulesScreen() {
   const { data, dispatch } = useApp();

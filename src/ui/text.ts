@@ -245,7 +245,8 @@ export interface Choice<T> {
 }
 
 // The options of the survey (spec 6.3), in its order. The wording is the survey's, so that the
-// team lead can copy the answers over; the value is what the generator reads.
+// team lead can copy the answers over; the value is what is stored, and the preferences panel of
+// the Month screen orders a person's shifts by it.
 
 /** How much a shift is preferred, the most preferred first. No answer is `null`. */
 export const RATING_CHOICES: readonly Choice<Rating | null>[] = [

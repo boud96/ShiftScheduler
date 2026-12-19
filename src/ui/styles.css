@@ -559,7 +559,7 @@ h1 {
   color: var(--muted);
 }
 
-/* The buttons at the right of the head: paste from Excel, and the generator's controls. */
+/* The buttons at the right of the head: today only `Vložit z Excelu` (paste from Excel). */
 .month-actions {
   display: flex;
   flex-wrap: wrap;

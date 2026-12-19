@@ -25,7 +25,7 @@ const SCREENS: Screens = {
 /**
  * The three tabs under the title and the save bar. Every tab's panel stays mounted, and the ones
  * that are not selected are hidden. So a screen keeps its own state while another tab is open: the
- * month it shows, a run of the generator that is still going.
+ * month it shows, the cell that is selected.
  */
 function Shell({ screens }: { screens: Screens }) {
   const [tab, setTab] = useState<TabId>('month');

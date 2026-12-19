@@ -6,7 +6,8 @@ import { PersonCard } from './PersonCard';
 
 /**
  * One card per person, in the order of the team, using the wording of the survey the team
- * answered: the team lead copies the answers over from it. The generator reads what is chosen here.
+ * answered: the team lead copies the answers over from it. The Month screen reads what is chosen
+ * here: who is in the team on which days, and the ratings, which its preferences panel lists.
  */
 export function TeamScreen() {
   const { data, dispatch } = useApp();
