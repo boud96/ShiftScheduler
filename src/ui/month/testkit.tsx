@@ -28,8 +28,8 @@ export function plan(count = 8): AppData {
 
 /**
  * A plan in which nothing is wrong and nothing is wished for, until a test makes it so: no one is
- * below FPD, no shift is required (nor any weekend shift). The warnings cannot be switched off: a plan with
- * shifts holds overtime (W1) against its FPD of 0.
+ * below FPD, no shift is required (nor any weekend shift). The warnings cannot be switched off: a
+ * plan with shifts holds overtime (W1) against its FPD of 0.
  */
 export function calm(count = 8): AppData {
   const data = plan(count);
@@ -54,7 +54,8 @@ export function settleHours(data: AppData, month: MonthKey = '2027-01'): AppData
   const { persons } = evaluateMonth(ctx, rows);
   const hoursAdjust: Record<PersonId, number> = {};
   personIds.forEach((id, i) => {
-    hoursAdjust[id] = persons[i].hours - (ctx.people[i].fpd - (data.months[month]?.hoursAdjust?.[id] ?? 0));
+    const adjusted = ctx.people[i].fpd - (data.months[month]?.hoursAdjust?.[id] ?? 0);
+    hoursAdjust[id] = persons[i].hours - adjusted;
   });
   data.months[month] = { ...(data.months[month] ?? { status: 'draft' }), hoursAdjust };
   return data;

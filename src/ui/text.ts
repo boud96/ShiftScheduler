@@ -106,7 +106,6 @@ export const MONTH_SCREEN = {
   /** The tooltips of ◀ and ▶: the buttons themselves show the arrows only. */
   previous: 'Předchozí měsíc',
   next: 'Další měsíc',
-  /** What the month is: `requests` while it holds nothing but requests, then a draft or closed. */
   /** `fpd` is the month's hours, formatted; the days are those of the month as a whole. */
   info: (fpd: string, workdays: number, twelveDays: number): string =>
     `FPD ${fpd} h · ${workdays} pracovních dní · ${twelveDays} dnů s 12h směnami`,
@@ -182,7 +181,7 @@ export const MONTH_SCREEN = {
       second: 'home office, 2. polovina',
     },
   },
-  /** The menu of a day's header, which switches the day's type (new texts). */
+  /** The menu of a day's header, which switches the day's type (only `marker` is new). */
   dayType: {
     weekday: 'Všední den',
     twelve: '12h den',

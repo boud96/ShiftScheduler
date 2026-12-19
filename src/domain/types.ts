@@ -48,7 +48,7 @@ export interface Settings {
   coverage: Record<ShiftName, Range>;
   /** The most working days a person may have in a row. */
   maxDaysInRow: number;
-  /** The fewest shifts, of any code, a person has on the Saturdays and Sundays of a month. */
+  /** The fewest shifts, of any code, a person has on the Saturdays, Sundays and public holidays of a month. */
   minWeekendShifts: number;
   /** The rest, in hours, that every 7 consecutive days must contain. */
   weeklyRestHours: number;

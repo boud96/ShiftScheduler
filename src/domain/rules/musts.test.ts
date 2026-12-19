@@ -38,10 +38,13 @@ describe('musts', () => {
     expect(run(c, rowsOf(c, ['O R12 R1'])).score).toBeGreaterThanOrEqual(HARD);
   });
   // July 2027 starts on a Thursday; Mon 5 and Tue 6 are public holidays.
-  it('counts shifts on public holidays that fall on weekdays, by the calendar whatever the day is switched to', () => {
+  it('counts shifts on weekday public holidays, by the calendar whatever the day is switched to', () => {
     const t = ctxFor('2027-07', 1, { minWeekendShifts: 2 });
     expect(brief(run(t, rowsOf(t, ['- - - - R12 R12'])), 'M12')).toEqual([]);
-    const switched = ctxFor('2027-07', 1, { minWeekendShifts: 2, dayTypeOverrides: { '2027-07-05': 'weekday' } });
+    const switched = ctxFor('2027-07', 1, {
+      minWeekendShifts: 2,
+      dayTypeOverrides: { '2027-07-05': 'weekday' },
+    });
     expect(brief(run(switched, rowsOf(switched, ['- - - - R1 R1'])), 'M12')).toEqual([]);
   });
 });
@@ -163,9 +166,9 @@ describe('M1 in detail', () => {
   });
 });
 
-// An exact score is the score of the musts alone only in a month with no warning. These months have
-// no FPD, so a plan with shifts would hold overtime (W1), and a test that wants the musts alone
-// compares `mustScore`. The weekend minimum (M12) is switched off in these contexts too: it is
+// An exact score is the score of the musts alone only in a month with no warning. The contexts here keep
+// the default FPD and the plans stay below it, so W1 never fires. A test whose plan also holds a
+// warning compares `mustScore`. The weekend minimum (M12) is switched off in these contexts too: it is
 // tested apart, and would add WARNING to the score for each weekend shift that a person has not
 // got.
 describe('must units and scores', () => {

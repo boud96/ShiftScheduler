@@ -10,6 +10,8 @@ export interface DayInfo {
   dayType: 'weekday' | 'twelve';
   /** A Czech public holiday, whatever the day type is set to. */
   holiday: boolean;
+  /** What the calendar says of the day, with no override; `dayType` is this unless one is stored. */
+  calendarType: 'weekday' | 'twelve';
   inMonth: boolean;
 }
 
@@ -94,10 +96,14 @@ export function czechHolidays(year: number): Set<ISODate> {
   ]);
 }
 
-/** What the calendar says of a day, with no override: twelve on a Saturday, a Sunday or a holiday. */
+/** What the calendar says of a day, with no override: twelve on a weekend or a holiday. */
 export function calendarDayType(date: ISODate): 'weekday' | 'twelve' {
-  const holiday = czechHolidays(Number(date.slice(0, 4))).has(date);
-  return weekdayOf(date) >= 5 || holiday ? 'twelve' : 'weekday';
+  return calendarTypeOf(weekdayOf(date), czechHolidays(Number(date.slice(0, 4))).has(date));
+}
+
+/** The one definition of the calendar's type: twelve on a Saturday, a Sunday or a holiday. */
+function calendarTypeOf(weekday: number, holiday: boolean): 'weekday' | 'twelve' {
+  return weekday >= 5 || holiday ? 'twelve' : 'weekday';
 }
 
 function describeDays(dates: ISODate[], inMonth: boolean, settings: Settings): DayInfo[] {
@@ -107,11 +113,13 @@ function describeDays(dates: ISODate[], inMonth: boolean, settings: Settings): D
   return dates.map((date) => {
     const weekday = weekdayOf(date);
     const holiday = holidays.has(date);
+    const calendarType = calendarTypeOf(weekday, holiday);
     return {
       date,
       weekday,
-      dayType: settings.dayTypeOverrides[date] ?? calendarDayType(date),
+      dayType: settings.dayTypeOverrides[date] ?? calendarType,
       holiday,
+      calendarType,
       inMonth,
     };
   });

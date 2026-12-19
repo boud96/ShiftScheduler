@@ -164,7 +164,9 @@ describe('the month', () => {
     data.months['2027-01'] = { status: 'draft' };
     data.months['2027-02'] = { status: 'closed' };
     renderMonth(data);
-    for (const badge of ['Žádosti', 'Návrh', 'Uzavřeno']) expect(screen.queryByText(badge)).toBeNull();
+    for (const badge of ['Žádosti', 'Návrh', 'Uzavřeno']) {
+      expect(screen.queryByText(badge)).toBeNull();
+    }
   });
 
   it('tells the FPD, the working days and the days with 12-hour shifts', async () => {

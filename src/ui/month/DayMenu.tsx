@@ -1,9 +1,9 @@
-import type { RefObject } from "react";
-import { MONTH_SCREEN } from "../text";
-import { PopupMenu } from "./PopupMenu";
+import type { RefObject } from 'react';
+import { MONTH_SCREEN } from '../text';
+import { PopupMenu } from './PopupMenu';
 
 /** What the menu of a day's header asks for: a type, or the calendar's own. */
-export type DayTypeChoice = "weekday" | "twelve" | "calendar";
+export type DayTypeChoice = 'weekday' | 'twelve' | 'calendar';
 
 interface DayMenuProps {
   /** The button of the day's header: a click on it is not one outside the menu. */
@@ -16,8 +16,8 @@ interface DayMenuProps {
 }
 
 /**
- * The menu of a day's header: `Všední den`, `12h den` and `Podle kalendáře`. It stores nothing: it
- * says what was chosen, and closes.
+ * The menu of a day's header: `Všední den`, `12h den` and `Podle kalendáře`. It stores nothing:
+ * it says what was chosen, and closes.
  */
 export function DayMenu({ anchor, label, onChoose, onClose }: DayMenuProps) {
   const { dayType } = MONTH_SCREEN;
@@ -32,7 +32,7 @@ export function DayMenu({ anchor, label, onChoose, onClose }: DayMenuProps) {
     <PopupMenu
       anchor={anchor}
       label={label}
-      items={[item("weekday"), item("twelve"), item("calendar")]}
+      items={[item('weekday'), item('twelve'), item('calendar')]}
       onClose={onClose}
     />
   );

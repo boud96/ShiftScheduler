@@ -156,7 +156,8 @@ export function personMusts(
         }
       }
     } else if (isNight(a) && (b === Code.X || b === Code.L || isAbsence(b))) {
-      // M4: a night ends in the morning of the next day, which must not be a request, an absence or a whole-day Lékař.
+      // M4: a night ends in the morning of the next day, which must not be a request, an absence
+      // or a whole-day Lékař.
       // `breaksHardMust` (generator/moves.ts) re-implements this rule and must change with it.
       score += HARD;
       units++;
@@ -190,7 +191,8 @@ export function personMusts(
       }
     }
   } else if (isNight(end) && (next === Code.X || next === Code.L || isAbsence(next))) {
-    // M4, as above: the night of the last day ends on the morning of a request, an absence or a whole-day Lékař.
+    // M4, as above: the night of the last day ends on the morning of a request, an absence or a
+    // whole-day Lékař.
     score += HARD;
     units++;
     if (sink !== undefined) {
@@ -212,9 +214,9 @@ export function personMusts(
     }
   }
 
-  // M12, a warning: at least `minWeekendShifts` shifts of any code on the Saturdays and Sundays of
-  // the month, WARNING for each one short. The minimum is the same for everyone: neither leave nor
-  // a maximum of 12-hour shifts lowers it. The finding names no day.
+  // M12, a warning: at least `minWeekendShifts` shifts of any code on the Saturdays, Sundays and
+  // public holidays of the month, WARNING for each one short. The minimum is the same for
+  // everyone: neither leave nor a maximum of 12-hour shifts lowers it. The finding names no day.
   const { minWeekendShifts } = settings;
   const weekendShort = minWeekendShifts - stats.weekend;
   if (weekendShort > 0) {

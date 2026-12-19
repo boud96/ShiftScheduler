@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type {
   FocusEvent as ReactFocusEvent,
   KeyboardEvent as ReactKeyboardEvent,
   ReactNode,
   RefObject,
-} from "react";
+} from 'react';
 
 /** An item of the list: what it says and what it does when it is picked. */
 export interface PopupItem {
@@ -25,13 +25,13 @@ const MARGIN = 8;
  */
 function itemAfter(key: string, at: number, count: number): number | null {
   switch (key) {
-    case "ArrowDown":
+    case 'ArrowDown':
       return (at + 1) % count;
-    case "ArrowUp":
+    case 'ArrowUp':
       return at < 0 ? count - 1 : (at - 1 + count) % count;
-    case "Home":
+    case 'Home':
       return 0;
-    case "End":
+    case 'End':
       return count - 1;
     default:
       return null;
@@ -39,11 +39,12 @@ function itemAfter(key: string, at: number, count: number): number | null {
 }
 
 interface PopupMenuProps {
-  /** The button the menu belongs to: a click on it is not one outside the menu, and the focus goes back. */
+  /** The element the menu belongs to: a click on it is not one outside the menu, and the focus
+   * goes back. */
   anchor: RefObject<HTMLElement | null>;
   /** What the menu is called for the page's readers. */
   label: string;
-  items: ReadonlyArray<PopupItem | "separator">;
+  items: ReadonlyArray<PopupItem | 'separator'>;
   /** `restoreFocus`: whether the anchor is to take the focus again, as it is after the keyboard. */
   onClose(restoreFocus: boolean): void;
   /**
@@ -130,7 +131,7 @@ export function PopupMenu({
       pressingAnchor.current = false;
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== 'Escape') return;
       e.preventDefault();
       onClose(true);
     };
@@ -151,19 +152,19 @@ export function PopupMenu({
       }
     };
     // The scroll of any box on the page reaches the window while it is captured.
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("mouseup", released);
-    document.addEventListener("contextmenu", released);
-    document.addEventListener("keydown", escape);
-    window.addEventListener("resize", resized);
-    window.addEventListener("scroll", scrolled, true);
+    document.addEventListener('mousedown', outside);
+    document.addEventListener('mouseup', released);
+    document.addEventListener('contextmenu', released);
+    document.addEventListener('keydown', escape);
+    window.addEventListener('resize', resized);
+    window.addEventListener('scroll', scrolled, true);
     return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("mouseup", released);
-      document.removeEventListener("contextmenu", released);
-      document.removeEventListener("keydown", escape);
-      window.removeEventListener("resize", resized);
-      window.removeEventListener("scroll", scrolled, true);
+      document.removeEventListener('mousedown', outside);
+      document.removeEventListener('mouseup', released);
+      document.removeEventListener('contextmenu', released);
+      document.removeEventListener('keydown', escape);
+      window.removeEventListener('resize', resized);
+      window.removeEventListener('scroll', scrolled, true);
     };
   }, [anchor, onClose]);
 
@@ -187,13 +188,13 @@ export function PopupMenu({
         className="month-menu"
         onBlur={onDialogBlur}
       >
-        {typeof children === "function" ? children(place) : children}
+        {typeof children === 'function' ? children(place) : children}
       </div>
     );
   }
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Tab") {
+    if (e.key === 'Tab') {
       e.preventDefault(); // the menu closes, and the focus is back on the anchor to go on from
       onClose(true);
       return;
@@ -217,10 +218,10 @@ export function PopupMenu({
       onKeyDown={onKeyDown}
     >
       {items.map((entry, i) =>
-        entry === "separator" ? (
+        entry === 'separator' ? (
           <div
             key={`separator-${i}`}
-            role="separator"
+            role='separator'
             className="month-menu-separator"
           />
         ) : (

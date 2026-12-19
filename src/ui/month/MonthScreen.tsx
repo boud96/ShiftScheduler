@@ -68,7 +68,6 @@ function buildView(data: AppData, month: MonthKey): MonthView {
     people: grid.personIds.flatMap((id) => byPerson.get(id) ?? []),
     checks: checksOf(evaluation.findings, grid.ctx, names),
     info: MONTH_SCREEN.info(fpd, weekdayCount(month), twelveDays.length),
-    // A month with nothing of its own stored is one that holds requests and nothing more.
   };
 }
 

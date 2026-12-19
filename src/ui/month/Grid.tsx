@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FocusEvent, MouseEvent } from 'react';
-import { calendarDayType } from '../../domain/calendar';
 import type { DayInfo } from '../../domain/calendar';
 import { shiftOf } from '../../domain/cell';
 import { CODE_NAMES, Code } from '../../domain/codes';
@@ -322,7 +321,7 @@ export function Grid(props: GridProps) {
   /** The header of a day of the month: a button that opens the menu of the day's type. */
   const renderDayButton = (day: DayInfo) => {
     const open = dayOpen === day.date;
-    const switched = day.dayType !== calendarDayType(day.date);
+    const switched = day.dayType !== day.calendarType;
     return (
       <button
         type="button"

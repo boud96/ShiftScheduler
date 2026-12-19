@@ -6,7 +6,7 @@ import { defaultSettings } from '../defaults';
 import { fmtH } from '../format';
 import { evaluatePerson } from './person';
 import type { Finding } from './types';
-import { OVERTIME_PER_HOUR, WARNING } from './weights';
+import { HARD, OVERTIME_PER_HOUR, WARNING } from './weights';
 
 // fmtH is counted (the real one still runs), so that a test can see whether a message text was
 // built.
@@ -16,7 +16,8 @@ vi.mock('../format', async (importOriginal) => {
 });
 
 const c = ctxFor('2027-02', 1);
-const u = (strip: string, id: Parameters<typeof units>[1], ctx = c) => units(run(ctx, rowsOf(ctx, [strip])), id);
+const u = (strip: string, id: Parameters<typeof units>[1], ctx = c) =>
+  units(run(ctx, rowsOf(ctx, [strip])), id);
 
 describe('rhythm wishes', () => {
   it('W1: overtime above FPD', () => {
@@ -109,6 +110,10 @@ describe('the wishes of a person', () => {
     const withSink = evaluatePerson(messyCtx, 0, row, (f) => seen.push(f));
     const plain = evaluatePerson(messyCtx, 0, row);
     expect(withSink).toEqual(plain);
+    // the four musts of the row (M2, M9 and W4c twice) are its must units, and no wish adds one
+    const mustPenalties = seen.filter((f) => f.severity === 'must').map((f) => f.penalty);
+    expect(mustPenalties).toEqual([HARD, HARD, HARD, HARD]);
+    expect(withSink.stats.mustUnits).toBe(4);
     // the findings carry every penalty of the person, the wishes among them
     const sum = seen.reduce((total, f) => total + f.penalty, 0);
     expect(withSink.score).toBeCloseTo(sum, 3);
@@ -154,7 +159,6 @@ describe('the wishes on rows of any kind', () => {
       const seen: Finding[] = [];
       const withSink = evaluatePerson(t, p, row, (f) => seen.push(f));
       expect(withSink).toEqual(evaluatePerson(t, p, row));
-
       const wishes = mineOf(seen);
       const sum = seen.reduce((total, f) => total + f.penalty, 0);
       expect(withSink.score).toBeCloseTo(sum, 3);

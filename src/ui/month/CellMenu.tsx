@@ -86,7 +86,10 @@ export function CellMenu(props: CellMenuProps) {
   });
 
   // No `choose`: these open a form, and the menu stays.
-  const formItem = (to: 'doctor' | 'overtime' | 'homeOffice' | 'note', text: string): PopupItem => ({
+  const formItem = (
+    to: 'doctor' | 'overtime' | 'homeOffice' | 'note',
+    text: string,
+  ): PopupItem => ({
     label: text,
     onPick: () => setForm(to),
   });

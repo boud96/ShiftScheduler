@@ -289,9 +289,9 @@ function rowAfter(st: SearchState, m: Move, p: number, out: Uint8Array): number 
 /**
  * Whether `row`, person `p`'s row as a move would leave it, breaks one of the musts of a person
  * that cost HARD and that a move can break, besides the rest between shifts (M2), which the rest
- * table tells: a night that ends on the morning of a request, an absence or a whole-day Lékař (M4), more days in a
- * row than allowed (M9), too little weekly rest (M11), a shift too soon after a block of nights
- * (W4c). Too few days off after a long run (M10) is a warning, and costs no HARD. `flags` tells
+ * table tells: a night that ends on the morning of a request, an absence or a whole-day Lékař
+ * (M4), more days in a row than allowed (M9), too little weekly rest (M11), a shift too soon
+ * after a block of nights (W4c). Too few days off after a long run (M10) is a warning, and costs no HARD. `flags` tells
  * what the move does to the row (see `rowAfter`), so that only the rules it may break are looked
  * at. Called only on a month that breaks no such must, it tells whether the move breaks one.
  */
@@ -345,8 +345,8 @@ function breaksHard(guard: Guard, st: SearchState, m: Move): boolean {
 
 /**
  * Whether move `m` would break a must that costs HARD, on a month that breaks none: a rest under
- * 11 h (M2, see `leavesTooLittleRest`), a night before a request, an absence or a whole-day Lékař (M4), more days in
- * a row than allowed (M9), too little weekly rest (M11), a shift too soon after a block of nights
+ * 11 h (M2, see `leavesTooLittleRest`), a night before a request, an absence or a whole-day Lékař
+ * (M4), more days in a row than allowed (M9), too little weekly rest (M11), a shift too soon after a block of nights
  * (W4c), or more people on a shift than the coverage allows (M1). On such a month, with no rest
  * under 11 h, it tells exactly the moves that leave one, of which M2 may only warn (ruling R31),
  * and the moves that make the score worse by HARD / 2 or more.

@@ -1,5 +1,5 @@
 /**
- * M1 coverage, M2 rest between shifts, M4 night before a request or absence, M6 FPD, M9 days in a
+ * M1 coverage, M2 rest between shifts, M4 night before a request, an absence or a whole-day Lékař, M6 FPD, M9 days in a
  * row, M10 days off after a long run, M11 weekly rest, M12 weekend minimum, W1 overtime, W4b a day
  * off before nights, W4c two days off after them. An id says which rule, not its level: W4c is red
  * and M10 a warning. The ids of the rules that Phase 2 deleted (M3, M5, M7, M8, M13, W2 and the
