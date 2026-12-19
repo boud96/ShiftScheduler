@@ -9,7 +9,7 @@ import type { MonthGrid } from '../../domain/context';
 import { fmtH } from '../../domain/format';
 import { evaluateMonth } from '../../domain/rules/evaluate';
 import type { MonthEval } from '../../domain/rules/evaluate';
-import type { AppData, MonthKey, PersonId } from '../../domain/types';
+import type { AppData, MonthKey, Person, PersonId } from '../../domain/types';
 import { useApp } from '../store';
 import { MONTH_NAMES, MONTH_SCREEN } from '../text';
 import type { MenuChoice } from './CellMenu';
@@ -19,6 +19,7 @@ import { Grid } from './Grid';
 import type { CellRef } from './Grid';
 import { PasteDialog } from './PasteDialog';
 import type { PasteStart } from './PasteDialog';
+import { PreferencesPanel } from './PreferencesPanel';
 
 /** The month after the one that today is in, by the local date: the one that is still to plan. */
 function defaultMonth(): MonthKey {
@@ -39,6 +40,8 @@ interface MonthView {
   evaluation: MonthEval;
   /** The name of each person of the grid, in its order. */
   names: string[];
+  /** The people of the grid, in its order. */
+  people: Person[];
   /** The lines of Kontrola. */
   checks: Check[];
   /** The line under the heading: FPD, working days, days with 12-hour shifts. */
@@ -51,6 +54,7 @@ function buildView(data: AppData, month: MonthKey): MonthView {
   const evaluation = evaluateMonth(grid.ctx, grid.rows, true);
   const byId = new Map(data.people.map((person) => [person.id, person.name]));
   const names = grid.personIds.map((id) => byId.get(id) ?? id);
+  const byPerson = new Map(data.people.map((person) => [person.id, person]));
   const twelveDays = grid.ctx.days.filter((day) => day.inMonth && day.dayType === 'twelve');
   const fpd = fmtH(fpdForMonth(month, data.settings));
   return {
@@ -61,6 +65,7 @@ function buildView(data: AppData, month: MonthKey): MonthView {
     grid,
     evaluation,
     names,
+    people: grid.personIds.flatMap((id) => byPerson.get(id) ?? []),
     checks: checksOf(evaluation.findings, grid.ctx, names),
     info: MONTH_SCREEN.info(fpd, weekdayCount(month), twelveDays.length),
     // A month with nothing of its own stored is one that holds requests and nothing more.
@@ -263,6 +268,7 @@ export function MonthScreen({ initialMonth }: MonthScreenProps) {
         picked={picked}
         onPick={(key) => setPicked(picked === key ? null : key)}
       />
+      <PreferencesPanel people={view.people} />
       {start !== null && (
         <PasteDialog
           data={data}

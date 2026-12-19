@@ -28,6 +28,7 @@ import {
   heading,
   item,
   itemNames,
+  lineButtons,
   lines,
   menu,
   next,
@@ -579,7 +580,7 @@ describe('the cell menu', () => {
   it('does not take the focus from what a click outside has focused', async () => {
     renderMonth(oneMustOneWarning());
     await userEvent.click(cell('A', MONDAY));
-    const line = checks().getAllByRole('button')[0];
+    const line = lineButtons()[0];
     await userEvent.click(line); // outside the menu: it closes, and the line has the focus
     expect(screen.queryByRole('menu')).toBeNull();
     expect(line).toHaveFocus();
@@ -1593,6 +1594,14 @@ describe('Kontrola', () => {
     expect(checks().getByText('Musí: 1 · Upozornění: 1')).toBeInTheDocument();
   });
 
+  it('folds Kontrola and keeps its summary in sight', async () => {
+    renderMonth(oneMustOneWarning());
+    await userEvent.click(screen.getByRole('button', { name: 'Sbalit Kontrola' }));
+    expect(lines()).toEqual([]);
+    expect(checks().getByText('Musí: 1 · Upozornění: 1')).toBeVisible();
+    expect(localStorage.getItem('shift-scheduler/checks')).toBe('folded');
+  });
+
   it('lists the musts first, then the warnings', () => {
     renderMonth(oneMustOneWarning());
     expect(lines()).toEqual([M2_LINE, W4B_LINE]);
@@ -1600,7 +1609,7 @@ describe('Kontrola', () => {
 
   it('colours a must red and a warning amber', () => {
     renderMonth(oneMustOneWarning());
-    const [must, warning] = checks().getAllByRole('button');
+    const [must, warning] = lineButtons();
     expect(must).toHaveAttribute('data-severity', 'must');
     expect(warning).toHaveAttribute('data-severity', 'warning');
   });
@@ -1984,7 +1993,7 @@ describe('the work the screen does', () => {
     await userEvent.click(cell('A', MONDAY));
     await userEvent.keyboard('{Escape}');
     await userEvent.click(cell('A', '2027-01-05'));
-    await userEvent.click(checks().getAllByRole('button')[0]);
+    await userEvent.click(lineButtons()[0]);
     expect([builds(), evaluations()]).toEqual([built, evaluated]);
 
     await userEvent.click(cell('A', '2027-01-05'));

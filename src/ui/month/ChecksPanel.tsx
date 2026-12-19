@@ -3,6 +3,8 @@ import type { MonthContext } from '../../domain/context';
 import { shortDate } from '../../domain/format';
 import { tier } from '../../domain/rules/evaluate';
 import type { Finding } from '../../domain/rules/types';
+import { FoldButton } from '../FoldButton';
+import { FOLD_KEYS, useRemembered } from '../remembered';
 import { MONTH_SCREEN } from '../text';
 
 /** One line of the list: a finding that is shown, the text of its line, and a key for it. */
@@ -113,17 +115,27 @@ interface ChecksPanelProps {
 
 /**
  * What the rules say about the month: the number of musts and of warnings, and a line for each,
- * marked with its level (`data-severity`).
+ * marked with its level (`data-severity`). Folded, the lines go and the summary stays.
  */
 export function ChecksPanel({ checks, picked, onPick }: ChecksPanelProps) {
   const headingId = useId();
+  const listId = useId();
+  const [folded, setFolded] = useRemembered(FOLD_KEYS.checks);
   const musts = countMusts(checks);
   return (
     <section className="month-checks" aria-labelledby={headingId}>
-      <h3 id={headingId}>{MONTH_SCREEN.checks}</h3>
-      <p className="month-checks-summary">{MONTH_SCREEN.summary(musts, checks.length - musts)}</p>
-      {checks.length > 0 && (
-        <ul className="month-checks-list">
+      <div className="month-panel-head">
+        <h3 id={headingId}>{MONTH_SCREEN.checks}</h3>
+        <p className="month-checks-summary">{MONTH_SCREEN.summary(musts, checks.length - musts)}</p>
+        <FoldButton
+          folded={folded}
+          onToggle={() => setFolded(!folded)}
+          labelId={headingId}
+          controls={listId}
+        />
+      </div>
+      {!folded && checks.length > 0 && (
+        <ul id={listId} className="month-checks-list">
           {checks.map((check) => (
             <li key={check.key}>
               <button

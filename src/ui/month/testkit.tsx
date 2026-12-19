@@ -71,8 +71,13 @@ export const item = (name: string) => screen.getByRole('menuitem', { name });
 export const itemNames = () => within(menu()).getAllByRole('menuitem').map((i) => i.textContent);
 export const heading = () => screen.getByRole('heading', { level: 2 }).textContent;
 export const checks = () => within(screen.getByRole('region', { name: 'Kontrola' }));
+/** The buttons of the lines of the checks list, in order: not the button that folds the panel. */
+export const lineButtons = () =>
+  checks()
+    .queryAllByRole('button')
+    .filter((line) => line.hasAttribute('data-severity'));
 /** The text of each line of the checks list, in order. */
-export const lines = () => checks().queryAllByRole('button').map((line) => line.textContent);
+export const lines = () => lineButtons().map((line) => line.textContent);
 /** The radio of the form of Lékař that picks a part of a shift. */
 export const partRadio = () => screen.getByRole('radio', { name: 'Část směny' });
 export const next = () => userEvent.click(screen.getByText('▶'));

@@ -1110,14 +1110,37 @@ h1 {
 
 /* Kontrola */
 
-.month-checks h3 {
-  margin: 0 0 4px;
+.month-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin: 0 0 8px;
+}
+
+.month-checks h3,
+.month-preferences h3 {
+  margin: 0;
   font-size: 1.05rem;
 }
 
 .month-checks-summary {
-  margin: 0 0 8px;
+  margin: 0;
   color: var(--muted);
+}
+
+.month-preferences {
+  margin-top: 16px;
+}
+
+.month-preferences-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.month-preferences-list li {
+  padding: 3px 10px;
 }
 
 .month-checks-list {

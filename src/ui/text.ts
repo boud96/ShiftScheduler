@@ -194,6 +194,7 @@ export const MONTH_SCREEN = {
     remove: 'Odebrat poznámku',
   },
   checks: 'Kontrola',
+  preferences: 'Preference směn',
   summary: (musts: number, warnings: number): string =>
     `Musí: ${musts} · Upozornění: ${warnings}`,
   /** The dialog that takes cells pasted from Excel, and the button in the head that opens it. */
