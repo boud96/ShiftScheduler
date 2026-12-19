@@ -118,11 +118,21 @@ export const MONTH_SCREEN = {
     nights: 'Noci',
   },
   menu: { clear: 'Vymazat', doctor: 'Lékař…' },
-  /** A doctor's appointment (code L): the marker in a cell, and the form that the menu opens. */
+  /**
+   * The doctor (code L): the marker of a part of a shift in a cell, the titles, and the form that
+   * the menu opens.
+   */
   doctor: {
     marker: 'L',
     /** What the title of a cell appends for a note; `from` and `to` are times as `H:MM`. */
     title: (from: string, to: string): string => `lékař ${from}–${to}`,
+    /** What the title of a cell appends for a whole day; `hours` is a number as `7,5`. */
+    dayTitle: (hours: string): string => `lékař ${hours} h`,
+    wholeDay: 'Celý den',
+    partDay: 'Část směny',
+    hours: 'Hodiny',
+    /** Above the buttons, when the hours cannot be stored. */
+    hoursRange: 'Zadejte hodiny od 0,25 do 12 po 0,25.',
     from: 'od',
     to: 'do',
     save: 'Uložit lékaře',

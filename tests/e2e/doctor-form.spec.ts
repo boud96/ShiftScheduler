@@ -19,12 +19,18 @@ async function openForm(page: Page, person = 'p1') {
   const cell = month.locator(`[data-testid^="cell-${person}-"]`).nth(10);
   await cell.click();
   await page.getByRole('menuitem', { name: 'Lékař…' }).click();
+  // A cell with no shift opens on Celý den, with the focus on its radio: the note is Část směny.
+  const whole = page.getByRole('radio', { name: 'Celý den' });
+  await expect(whole).toBeFocused();
+  const part = page.getByRole('radio', { name: 'Část směny' });
+  await part.check();
+  await expect(part).toBeFocused();
   const from = page.getByLabel('od', { exact: true });
-  await expect(from).toBeFocused(); // the focus goes to the first box when the form opens
   return {
     month,
     cell,
     dialog: page.getByRole('dialog'),
+    part,
     from,
     to: page.getByLabel('do', { exact: true }),
     save: page.getByRole('button', { name: 'Uložit lékaře' }),
@@ -48,10 +54,11 @@ test('Shift+Tab goes back through the parts of a time box, and the form stays op
   await expect(to).toHaveValue('12:00');
 });
 
-test('Shift+Tab out of the first box closes the form, and the cell has the focus', async ({
+test('Shift+Tab out of the checked radio closes the form, and the cell has the focus', async ({
   page,
 }) => {
-  const { cell, dialog } = await openForm(page);
+  const { cell, dialog, part } = await openForm(page);
+  await expect(part).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(dialog).toBeHidden();
   await expect(cell).toBeFocused();
@@ -60,7 +67,9 @@ test('Shift+Tab out of the first box closes the form, and the cell has the focus
 test('Tab goes through both boxes to the button, and past the button closes the form', async ({
   page,
 }) => {
-  const { cell, dialog, save } = await openForm(page);
+  const { cell, dialog, save, from } = await openForm(page);
+  await page.keyboard.press('Tab'); // from the radio into the first box
+  await expect(from).toBeFocused();
   // The parts of both boxes (and the picker of each) are stops before the button: as many as the
   // browser has.
   for (let stops = 0; stops < 12; stops++) {
@@ -165,6 +174,7 @@ test('the whole form stays in the window when its message makes it taller', asyn
   await page.setViewportSize({ width: 1500, height });
   await roomy.cell.click();
   await page.getByRole('menuitem', { name: 'Lékař…' }).click();
+  await roomy.part.check();
   const below = await roomy.dialog.boundingBox();
   if (below === null) throw new Error('the form has a box');
   expect(below.y).toBeGreaterThan(cellBox.y + cellBox.height); // under the cell

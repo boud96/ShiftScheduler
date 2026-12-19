@@ -78,8 +78,12 @@ interface GridProps {
   evaluation: MonthEval;
   /** The name of each person of `grid`, in its order. */
   names: readonly string[];
+  /** What the cells hold, for the form of Lékař: the grid's rows are the codes alone. */
+  cells: AppData['cells'];
   /** The doctor's notes: a note sits beside a cell and is not part of the grid's rows. */
   doctor: AppData['doctor'];
+  /** The hours that an L has when it has none of its own. */
+  absenceHours: number;
   marks: Marks;
   /** The selected cell, and whether its menu is open. */
   selected: CellRef | null;
@@ -94,13 +98,14 @@ interface GridProps {
 /**
  * The people and the days of the month as a table: a row for each person and a column for each
  * day, the last days of the previous month first. Each cell is a button that opens its menu. A
- * cell with a doctor's note has a small `L`, and the time of the note in its title. A cell with a
+ * cell with a doctor's note has a small `L`, and the time of the note in its title; a whole day
+ * of Lékař is the code `L`, with its hours in the title. A cell with a
  * red outline is part of a broken must, one with an amber outline of the finding that is selected
  * in Kontrola. The totals of a person follow their row, and under the rows is the coverage of
  * each day. The name cell of a person holds a button that copies their row.
  */
 export function Grid(props: GridProps) {
-  const { grid, evaluation, names, doctor, marks, selected, menuOpen } = props;
+  const { grid, evaluation, names, cells, doctor, absenceHours, marks, selected, menuOpen } = props;
   const { onCell, onChoose, onCloseMenu, onCopyRow } = props;
   const { ctx } = grid;
   const problems = problemsOf(evaluation.findings);
@@ -124,10 +129,14 @@ export function Grid(props: GridProps) {
     const id = cellId(p, i);
     const note = doctor[day.date]?.[personId];
     const name = `${names[p]} · ${shortDate(day.date)}`;
-    const title =
-      note === undefined
-        ? name
-        : `${name} · ${MONTH_SCREEN.doctor.title(clock(note.from), clock(note.to))}`;
+    const hours = ctx.people[p].doctorHours[i] || absenceHours;
+    const title = [
+      name,
+      code === Code.L && MONTH_SCREEN.doctor.dayTitle(fmtH(hours)),
+      note !== undefined && MONTH_SCREEN.doctor.title(clock(note.from), clock(note.to)),
+    ]
+      .filter(Boolean)
+      .join(' · ');
     return (
       <td key={day.date}>
         <button
@@ -157,7 +166,8 @@ export function Grid(props: GridProps) {
           <CellMenu
             anchor={anchor}
             label={name}
-            dayType={day.dayType}
+            cell={cells[day.date]?.[personId]}
+            absenceHours={absenceHours}
             doctor={note ?? null}
             onChoose={onChoose}
             onClose={closeMenu}

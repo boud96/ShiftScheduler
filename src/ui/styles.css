@@ -51,6 +51,8 @@
   --code-n12-text: #fff;
   --code-r12: #f9c6f0;
   --code-absence: #c6efce;
+  --code-nem: #d9d9d9;
+  --code-op: #ccc0da;
   --code-x: #6b7280;
 
   /* A day on which a person is not in the team: grey text on grey stripes. */
@@ -103,6 +105,8 @@
     --code-n12-text: #e4e7eb;
     --code-r12: #652a5c;
     --code-absence: #1f4d2c;
+    --code-nem: #4a4f57;
+    --code-op: #4b3a63;
     --code-x: #a0aab6;
     --inactive-text: #7f8995;
     --inactive-a: #1b2027;
@@ -149,6 +153,8 @@
     --code-n12-text: #e4e7eb;
     --code-r12: #652a5c;
     --code-absence: #1f4d2c;
+    --code-nem: #4a4f57;
+    --code-op: #4b3a63;
     --code-x: #a0aab6;
     --inactive-text: #7f8995;
     --inactive-a: #1b2027;
@@ -805,9 +811,16 @@ h1 {
 
 .month-screen [data-code='DOV'],
 .month-screen [data-code='MD'],
-.month-screen [data-code='OP'],
-.month-screen [data-code='NEM'] {
+.month-screen [data-code='L'] {
   background: var(--code-absence);
+}
+
+.month-screen [data-code='NEM'] {
+  background: var(--code-nem);
+}
+
+.month-screen [data-code='OP'] {
+  background: var(--code-op);
 }
 
 .month-screen [data-code='x'] {
@@ -907,6 +920,24 @@ h1 {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
+}
+
+.month-doctor-modes {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 12px;
+}
+
+.month-doctor-mode {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.month-doctor-form .month-doctor-mode input {
+  padding: 0;
+  margin: 0;
+  border: 0;
 }
 
 .month-doctor-problem {

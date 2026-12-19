@@ -1,51 +1,42 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
-  ChangeEvent,
   FocusEvent as ReactFocusEvent,
-  FormEvent,
   KeyboardEvent as ReactKeyboardEvent,
   RefObject,
 } from 'react';
-import { CODE_NAMES, Code, TWELVE_CODES, WEEKDAY_CODES } from '../../domain/codes';
+import { CODE_NAMES, Code } from '../../domain/codes';
 import type { CodeInt } from '../../domain/codes';
-import { clock } from '../../domain/format';
-import type { DoctorNote } from '../../domain/types';
+import type { DoctorNote, StoredCell } from '../../domain/types';
 import { MONTH_SCREEN } from '../text';
+import { DoctorForm } from './DoctorForm';
 
 /** What an item of the menu asks for. */
 export type MenuChoice =
   | { type: 'code'; code: CodeInt }
   | { type: 'clear' }
-  /** The doctor's note of the cell: a new one, or null to delete the one it has. */
-  | { type: 'doctor'; note: DoctorNote | null };
+  /** A whole day of Lékař (code L) with these hours, in place of what the cell holds. */
+  | { type: 'doctorDay'; hours: number }
+  /** Lékař for a part of a shift: a note beside the cell's code. */
+  | { type: 'doctorPart'; note: DoctorNote }
+  /** Whichever Lékař the cell has: the L, and the note. */
+  | { type: 'doctorRemove' };
 
-/** The codes that any day offers, after the shifts of its type. */
-const OTHER_CODES: readonly CodeInt[] = [Code.DOV, Code.MD, Code.OP, Code.NEM, Code.X];
+/** The codes of the menu's groups, in the order they are offered on every day. */
+const SHIFT_CODES: readonly CodeInt[] = [
+  Code.R1,
+  Code.R2,
+  Code.O20,
+  Code.O,
+  Code.N,
+  Code.R12,
+  Code.N12,
+];
+/** After `Lékař…`: the absences, x and the requests. */
+const OTHER_CODES: readonly CodeInt[] = [Code.NEM, Code.X, Code.OP, Code.DOV, Code.MD];
 
 /** The space between the cell and its menu, and the space kept free at the edge of the window. */
 const GAP = 4;
 const MARGIN = 8;
-
-/** The end of the day, 24:00, in minutes from midnight: the latest that a note can end. */
-const END_OF_DAY = 24 * 60;
-
-/**
- * Minutes from midnight as the `HH:MM` that a time box takes: `clock` with the hour padded to two
- * digits. The box has no 24:00, so the end of the day, which a note can have, is shown as 23:59.
- */
-function inputTime(minutes: number): string {
-  return clock(Math.min(minutes, END_OF_DAY - 1)).padStart(5, '0');
-}
-
-/**
- * The minutes from midnight of the `HH:MM` in a time box, or null for a box with no time of the
- * day in it: nothing, an hour past 23, or minutes past 59. A browser gives nothing for a time
- * that is not one, but a note that the reducer would not store must not be sent to it either.
- */
-export function minutesOf(value: string): number | null {
-  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
-  return match === null ? null : Number(match[1]) * 60 + Number(match[2]);
-}
 
 /**
  * The item that the focus goes to on `key`, from item `at` (-1 if it is on none) of `count`: the
@@ -71,9 +62,11 @@ interface CellMenuProps {
   anchor: RefObject<HTMLElement | null>;
   /** What the menu is called for the page's readers: the person and the day. */
   label: string;
-  /** Which shifts the day takes: the weekday ones, or R12 and N12. */
-  dayType: 'weekday' | 'twelve';
-  /** The doctor's note of the cell, if it has one: it fills the form, and can be removed there. */
+  /** What the cell holds: the form of Lékař reads its hours and its code from it. */
+  cell: StoredCell | undefined;
+  /** The hours of a whole day at the doctor's when the cell has none of its own. */
+  absenceHours: number;
+  /** The part-of-a-shift note of the cell, if it has one: it fills the form, and is removed there. */
   doctor: DoctorNote | null;
   onChoose(choice: MenuChoice): void;
   /** `restoreFocus`: whether the cell is to take the focus again, as it is after the keyboard. */
@@ -81,16 +74,16 @@ interface CellMenuProps {
 }
 
 /**
- * The menu of a cell: the codes that its day takes, the absences and x, `Lékař…`, and `Vymazat`.
- * `Lékař…` swaps the list for the form of the doctor's note (two times, `Uložit lékaře`, and
- * `Odebrat lékaře` for a cell that has a note). It sits next to the cell, in the window, so that
+ * The menu of a cell: every code, whatever the day, then `Lékař…`, the absences and x, and
+ * `Vymazat`, in groups with a separator between. `Lékař…` swaps the list for the form of Lékař
+ * (`DoctorForm`). It sits next to the cell, in the window, so that
  * the scrolling box of the grid does not cut it off, and it closes where the page would rather not
  * have it: on Escape and Tab, on a click outside it, and when the page is resized, or scrolled so
  * that its cell moves; the form of the note also when the focus goes to another element. The focus
  * goes into it, and the arrow keys move it. It does not store anything: it says what was chosen.
  */
 export function CellMenu(props: CellMenuProps) {
-  const { anchor, label, dayType, doctor, onChoose, onClose } = props;
+  const { anchor, label, cell, absenceHours, doctor, onChoose, onClose } = props;
   const box = useRef<HTMLDivElement>(null);
   /** Where the cell was when the menu was put beside it. */
   const placedAt = useRef<{ top: number; left: number } | null>(null);
@@ -102,9 +95,8 @@ export function CellMenu(props: CellMenuProps) {
    * it), so no other button is noted, and a context menu clears the press.
    */
   const pressingCell = useRef(false);
-  /** Whether the form of the doctor's note has taken the place of the list. */
-  const [editingNote, setEditingNote] = useState(false);
-  const shifts = dayType === 'weekday' ? WEEKDAY_CODES : TWELVE_CODES;
+  /** The form that has taken the place of the list, if any. */
+  const [form, setForm] = useState<'doctor' | null>(null);
 
   /**
    * Puts the menu beside its cell: below it, or above it when there is no room below, and in the
@@ -200,13 +192,16 @@ export function CellMenu(props: CellMenuProps) {
     onClose(false);
   };
 
-  if (editingNote) {
+  if (form === 'doctor') {
     return (
       <div ref={box} role="dialog" aria-label={label} className="month-menu" onBlur={onDialogBlur}>
         <DoctorForm
+          cell={cell}
           note={doctor}
-          onSave={(note) => choose({ type: 'doctor', note })}
-          onRemove={() => choose({ type: 'doctor', note: null })}
+          absenceHours={absenceHours}
+          onSaveDay={(hours) => choose({ type: 'doctorDay', hours })}
+          onSavePart={(note) => choose({ type: 'doctorPart', note })}
+          onRemove={() => choose({ type: 'doctorRemove' })}
           onLeave={() => onClose(true)}
           onResize={place}
         />
@@ -241,17 +236,17 @@ export function CellMenu(props: CellMenuProps) {
     </button>
   );
 
+  const separator = <div role="separator" className="month-menu-separator" />;
   return (
     <div ref={box} role="menu" aria-label={label} className="month-menu" onKeyDown={onKeyDown}>
-      {shifts.map(codeItem)}
-      <div role="separator" className="month-menu-separator" />
-      {OTHER_CODES.map(codeItem)}
-      <div role="separator" className="month-menu-separator" />
+      {SHIFT_CODES.map(codeItem)}
+      {separator}
       {/* No `choose`: this one opens the form, and the menu stays. */}
-      <button type="button" role="menuitem" tabIndex={-1} onClick={() => setEditingNote(true)}>
+      <button type="button" role="menuitem" tabIndex={-1} onClick={() => setForm('doctor')}>
         {MONTH_SCREEN.menu.doctor}
       </button>
-      <div role="separator" className="month-menu-separator" />
+      {OTHER_CODES.map(codeItem)}
+      {separator}
       <button
         type="button"
         role="menuitem"
@@ -261,98 +256,5 @@ export function CellMenu(props: CellMenuProps) {
         {MONTH_SCREEN.menu.clear}
       </button>
     </div>
-  );
-}
-
-interface DoctorFormProps {
-  /** The note the cell has now, or null. */
-  note: DoctorNote | null;
-  /** `Uložit lékaře`, with times that make a note. */
-  onSave(note: DoctorNote): void;
-  onRemove(): void;
-  /** Tab past the last control: the form is to close, and the cell is to take the focus. */
-  onLeave(): void;
-  /** The form is a different size now, so it is to be put beside the cell again. */
-  onResize(): void;
-}
-
-/**
- * The form of the doctor's note, in the place of the menu's list: the time the appointment starts
- * and the time it ends, as `<input type="time">`, then `Uložit lékaře` and, for a cell that has
- * a note, `Odebrat lékaře`. A note must start before it ends; if the times do not make one, the
- * form says why and stores nothing. The focus goes to the first box, and Enter in a box stores.
- */
-function DoctorForm({ note, onSave, onRemove, onLeave, onResize }: DoctorFormProps) {
-  const { doctor } = MONTH_SCREEN;
-  const fromId = useId();
-  const toId = useId();
-  const first = useRef<HTMLInputElement>(null);
-  const [from, setFrom] = useState(note === null ? '' : inputTime(note.from));
-  const [to, setTo] = useState(note === null ? '' : inputTime(note.to));
-  /** What is wrong with the times that were sent, until one of them is changed. */
-  const [problem, setProblem] = useState<string | null>(null);
-
-  useEffect(() => {
-    first.current?.focus({ preventScroll: true });
-  }, []);
-
-  // The form appears, and its message comes and goes: each changes its height, and a form that
-  // was under the cell may no longer fit there (or one that was above it may fit under it).
-  useLayoutEffect(() => {
-    onResize();
-  }, [problem, onResize]);
-
-  const typed = (set: (value: string) => void) => (e: ChangeEvent<HTMLInputElement>) => {
-    set(e.target.value);
-    setProblem(null);
-  };
-
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault(); // first: the page has no form to send anywhere
-    const start = minutesOf(from);
-    // A note that ends at the end of the day shows 23:59, and keeps its end while the box still
-    // does: a note saved with no change is the note it was.
-    const keepsEnd = note?.to === END_OF_DAY && to === inputTime(END_OF_DAY);
-    const end = keepsEnd ? END_OF_DAY : minutesOf(to);
-    if (start === null || end === null) setProblem(doctor.missing);
-    else if (start >= end) setProblem(doctor.order);
-    else onSave({ from: start, to: end });
-  };
-
-  // Tab past the last control closes the form and gives the focus to the cell, as Tab does in the
-  // list. The last control is a button, so the focus on it is the place to leave from. Shift+Tab
-  // is the browser's: a time box has parts (the hour, the minute), and Tab and Shift+Tab move
-  // between them with the focus staying on the box, so the focus on the first box does not mean
-  // that it is on its first part. The move out of the form closes it (`onDialogBlur`).
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLFormElement>) => {
-    if (e.key !== 'Tab' || e.shiftKey) return;
-    const controls = e.currentTarget.querySelectorAll<HTMLElement>('input, button');
-    if (document.activeElement !== controls[controls.length - 1]) return;
-    e.preventDefault();
-    onLeave();
-  };
-
-  return (
-    <form className="month-doctor-form" noValidate onSubmit={submit} onKeyDown={onKeyDown}>
-      <label htmlFor={fromId}>{doctor.from}</label>
-      <input id={fromId} ref={first} type="time" value={from} onChange={typed(setFrom)} />
-      <label htmlFor={toId}>{doctor.to}</label>
-      <input id={toId} type="time" value={to} onChange={typed(setTo)} />
-      {problem !== null && (
-        <p role="alert" className="month-doctor-problem">
-          {problem}
-        </p>
-      )}
-      <div className="month-doctor-actions">
-        <button type="submit" className="button button-primary">
-          {doctor.save}
-        </button>
-        {note !== null && (
-          <button type="button" className="button" onClick={onRemove}>
-            {doctor.remove}
-          </button>
-        )}
-      </div>
-    </form>
   );
 }

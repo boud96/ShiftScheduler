@@ -93,9 +93,16 @@ test.describe('with the system set to dark', () => {
     await put('p7', '2027-01-02', 'N12');
     await cell('p3', '2027-01-06').click();
     await page.getByRole('menuitem', { name: 'Lékař…' }).click();
+    await page.getByRole('radio', { name: 'Část směny' }).check();
     await page.getByLabel('od', { exact: true }).fill('08:00');
     await page.getByLabel('do', { exact: true }).fill('12:00');
     await page.getByRole('button', { name: 'Uložit lékaře' }).click();
+    // A whole day of Lékař for Operátor 2 (6 January): the code L, in the absence green.
+    await cell('p2', '2027-01-06').click();
+    await page.getByRole('menuitem', { name: 'Lékař…' }).click();
+    await page.getByRole('radio', { name: 'Celý den' }).check();
+    await page.getByRole('button', { name: 'Uložit lékaře' }).click();
+    await expect(cell('p2', '2027-01-06')).toHaveAttribute('data-code', 'L');
     await showScreen(page, 'Tým');
     await page
       .getByRole('article', { name: 'Operátor 8', exact: true })
@@ -117,6 +124,7 @@ test.describe('with the system set to dark', () => {
 
     await cell('p5', '2027-01-07').click();
     await page.getByRole('menuitem', { name: 'Lékař…' }).click();
+    await page.getByRole('radio', { name: 'Část směny' }).check();
     await page.getByRole('button', { name: 'Uložit lékaře' }).click(); // with no times
     await expect(page.getByRole('alert')).toHaveText('Vyplňte čas od i čas do.');
     await check('the doctor’s form, with what is missing');

@@ -7,19 +7,40 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { buildMonthGrid } from '../../domain/context';
-import { newAppData } from '../../domain/defaults';
 import * as engine from '../../domain/rules/evaluate';
 import { evaluateMonth } from '../../domain/rules/evaluate';
 import type { Finding } from '../../domain/rules/types';
-import type { AppData, CodeName, ISODate, MonthKey, PersonId, WishId } from '../../domain/types';
+import type { AppData, ISODate, PersonId } from '../../domain/types';
 import { memoryStorage } from '../../storage/adapter';
-import { syntheticTeam } from '../../test/team';
 import { inProcessRunner } from '../../worker/runner';
 import { App } from '../App';
-import { AppProvider, useApp } from '../store';
-import { minutesOf } from './CellMenu';
+import { AppProvider } from '../store';
 import { checksOf } from './ChecksPanel';
 import { MonthScreen } from './MonthScreen';
+import {
+  MONDAY,
+  Probe,
+  app,
+  calm,
+  cell,
+  checks,
+  choose,
+  heading,
+  item,
+  itemNames,
+  lines,
+  menu,
+  next,
+  partRadio,
+  plan,
+  previous,
+  put,
+  putNote,
+  renderMonth,
+  stored,
+  storedNote,
+} from './testkit';
+import { minutesOf } from './timeBox';
 
 // The tests count how often the month is built and evaluated, so these two call through to the
 // real functions and keep a record of the calls.
@@ -45,77 +66,6 @@ afterEach(() => {
   vi.useRealTimers(); // the clock that a test has set
   expect(calls).toEqual([]);
 });
-
-/** The latest value of `useApp()`: a test reads what the screen stored through it. */
-let app: ReturnType<typeof useApp>;
-
-function Probe() {
-  app = useApp();
-  return null;
-}
-
-/** The plan with the first `count` made-up operators, A to H, and no cells. */
-function plan(count = 8): AppData {
-  return { ...newAppData(), people: syntheticTeam().slice(0, count) };
-}
-
-/**
- * A plan in which nothing is wrong and nothing is wished for, until a test makes it so: no one is
- * below FPD, no shift is required (nor any weekend shift), and every wish is switched off.
- */
-function calm(count = 8): AppData {
-  const data = plan(count);
-  const { settings } = data;
-  settings.fpdHoursPerWeekday = 0;
-  settings.minWeekendShifts = 0;
-  for (const range of Object.values(settings.coverage)) {
-    range.min = 0;
-    range.max = null;
-  }
-  for (const id of Object.keys(settings.wishLevels) as WishId[]) settings.wishLevels[id] = 0;
-  return data;
-}
-
-/** Stores `code` for `person` on `date`. */
-function put(data: AppData, date: ISODate, person: PersonId, code: CodeName) {
-  (data.cells[date] ??= {})[person] = { code };
-}
-
-/** Stores a doctor's note for `person` on `date`, in minutes from midnight. */
-function putNote(data: AppData, date: ISODate, person: PersonId, from: number, to: number) {
-  (data.doctor[date] ??= {})[person] = { from, to };
-}
-
-function renderMonth(data: AppData = plan(), month: MonthKey = '2027-01') {
-  return render(
-    <AppProvider storage={memoryStorage(data)} runner={inProcessRunner}>
-      <MonthScreen initialMonth={month} />
-      <Probe />
-    </AppProvider>,
-  );
-}
-
-const MONDAY = '2027-01-04';
-
-const cell = (person: PersonId, date: ISODate) => screen.getByTestId(`cell-${person}-${date}`);
-const stored = (date: ISODate, person: PersonId) => (app.data as AppData).cells[date]?.[person];
-const storedNote = (date: ISODate, person: PersonId) =>
-  (app.data as AppData).doctor[date]?.[person];
-const menu = () => screen.getByRole('menu');
-const item = (name: string) => screen.getByRole('menuitem', { name });
-const itemNames = () => within(menu()).getAllByRole('menuitem').map((i) => i.textContent);
-const heading = () => screen.getByRole('heading', { level: 2 }).textContent;
-const checks = () => within(screen.getByRole('region', { name: 'Kontrola' }));
-/** The text of each line of the checks list, in order. */
-const lines = () => checks().queryAllByRole('button').map((line) => line.textContent);
-const next = () => userEvent.click(screen.getByText('▶'));
-const previous = () => userEvent.click(screen.getByText('◀'));
-
-/** Opens the menu of a cell and picks an item. */
-async function choose(person: PersonId, date: ISODate, name: string) {
-  await userEvent.click(cell(person, date));
-  await userEvent.click(item(name));
-}
 
 // --- The brief's tests -----------------------------------------------------------------------
 
@@ -152,10 +102,10 @@ describe('the brief', () => {
     expect(within(screen.getByTestId('totals-A')).getByTitle('Přesčas')).toHaveTextContent('-144');
   });
 
-  it('offers only 12-hour shifts on a weekend', async () => {
+  it('offers every code on a weekend too', async () => {
     renderMonth();
     await userEvent.click(screen.getByTestId('cell-A-2027-01-09'));
-    expect(screen.queryByRole('menuitem', { name: 'R1' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'R1' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'R12' })).toBeInTheDocument();
   });
 });
@@ -395,9 +345,11 @@ describe('the grid', () => {
     expect(colour('N12', 'background')).toBe('#1f78c8');
     expect(colour('N12', 'color')).toMatch(/^(#fff|white)$/);
     expect(colour('R12', 'background')).toBe('#f9c6f0');
-    for (const code of ['DOV', 'MD', 'OP', 'NEM']) {
+    for (const code of ['DOV', 'MD', 'L']) {
       expect(colour(code, 'background')).toBe('#c6efce');
     }
+    expect(colour('NEM', 'background')).toBe('#d9d9d9');
+    expect(colour('OP', 'background')).toBe('#ccc0da');
     expect(colour('x', 'color')).toMatch(/^#/);
     expect(rule('x')).toContain('italic');
   });
@@ -416,32 +368,6 @@ describe('the grid', () => {
 // --- The cell menu ----------------------------------------------------------------------------
 
 describe('the cell menu', () => {
-  it('offers the weekday shifts, then the absences, x, Lékař… and Vymazat', async () => {
-    renderMonth(plan(2));
-    await userEvent.click(cell('A', MONDAY));
-    expect(menu()).toBeInTheDocument();
-    expect(itemNames()).toEqual(
-      ['R1', 'R2', 'O20', 'O', 'N', 'DOV', 'MD', 'OP', 'NEM', 'x', 'Lékař…', 'Vymazat'],
-    );
-  });
-
-  it('offers the 12-hour shifts on a weekend and on a holiday', async () => {
-    renderMonth(plan(2));
-    const twelve = ['R12', 'N12', 'DOV', 'MD', 'OP', 'NEM', 'x', 'Lékař…', 'Vymazat'];
-    await userEvent.click(cell('A', '2027-01-09')); // a Saturday
-    expect(itemNames()).toEqual(twelve);
-    await userEvent.click(cell('A', '2027-01-01')); // a holiday on a Friday
-    expect(itemNames()).toEqual(twelve);
-  });
-
-  it('follows the type that the settings give the day', async () => {
-    const data = plan(1);
-    data.settings.dayTypeOverrides['2027-01-09'] = 'weekday';
-    renderMonth(data);
-    await userEvent.click(cell('A', '2027-01-09'));
-    expect(itemNames()[0]).toBe('R1');
-  });
-
   it('stores a shift picked from the menu as its code alone, and offers no pin', async () => {
     renderMonth(plan(1));
     await choose('A', MONDAY, 'R1');
@@ -507,7 +433,6 @@ describe('the cell menu', () => {
     expect(cell('A', '2026-12-31')).toHaveTextContent(/^N$/);
 
     await userEvent.click(cell('A', '2026-12-26')); // a holiday on a Saturday
-    expect(itemNames().slice(0, 2)).toEqual(['R12', 'N12']);
     await userEvent.click(item('R12'));
     expect(stored('2026-12-26', 'A')).toStrictEqual({ code: 'R12' });
 
@@ -604,7 +529,7 @@ describe('the cell menu', () => {
     await userEvent.click(cell('A', MONDAY));
     await userEvent.click(cell('B', '2027-01-09'));
     expect(screen.getByRole('menu', { name: 'Operátor B · 9. 1.' })).toBeInTheDocument();
-    expect(itemNames()[0]).toBe('R12');
+    expect(itemNames()[0]).toBe('R1');
   });
 
   it('closes after a choice', async () => {
@@ -699,6 +624,7 @@ describe("the doctor's note", () => {
   async function openForm(person: PersonId, date: ISODate) {
     await userEvent.click(cell(person, date));
     await userEvent.click(item('Lékař…'));
+    await userEvent.click(screen.getByRole('radio', { name: 'Část směny' }));
   }
 
   /** Types the two times, as `HH:MM`, into the form. */
@@ -772,14 +698,14 @@ describe("the doctor's note", () => {
     expect(cell('A', '2027-01-06')).toBeEmptyDOMElement();
   });
 
-  it('opens a form named by the person and the day, with the focus on the first time', async () => {
+  it('opens a form named by the person and the day, with the focus on the radio that is checked', async () => {
     renderMonth(plan(2));
     await openForm('A', MONDAY);
     expect(screen.getByRole('dialog', { name: 'Operátor A · 4. 1.' })).toBeInTheDocument();
     expect(screen.queryByRole('menu')).toBeNull(); // the list of codes gives way to the form
     expect(fromBox()).toHaveAttribute('type', 'time');
     expect(toBox()).toHaveAttribute('type', 'time');
-    expect(fromBox()).toHaveFocus();
+    expect(partRadio()).toHaveFocus();
     expect(fromBox()).toHaveValue('');
     expect(toBox()).toHaveValue('');
     expect(button('Uložit lékaře')).toBeInTheDocument();
@@ -963,6 +889,8 @@ describe("the doctor's note", () => {
     putNote(data, MONDAY, 'A', 480, 720);
     renderMonth(data);
     await openForm('A', MONDAY);
+    expect(partRadio()).toHaveFocus();
+    await userEvent.tab();
     expect(fromBox()).toHaveFocus();
     await userEvent.tab();
     expect(toBox()).toHaveFocus();
@@ -1093,7 +1021,7 @@ describe("the doctor's note", () => {
     fireEvent.mouseDown(cell('A', MONDAY));
     fireEvent.mouseUp(document.body); // let go elsewhere: no click on the cell, the form is open
     expect(dialog()).toBeInTheDocument();
-    act(() => fromBox().focus());
+    act(() => partRadio().focus());
     await userEvent.tab({ shift: true });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(cell('A', MONDAY)).toHaveFocus();
@@ -1107,7 +1035,7 @@ describe("the doctor's note", () => {
     await openForm('A', MONDAY);
     fireEvent.mouseDown(cell('A', MONDAY), { button: 2 });
     expect(dialog()).toBeInTheDocument();
-    act(() => fromBox().focus());
+    act(() => partRadio().focus());
     await userEvent.tab({ shift: true });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(cell('A', MONDAY)).toHaveFocus();
@@ -1119,7 +1047,7 @@ describe("the doctor's note", () => {
     fireEvent.mouseDown(cell('A', MONDAY)); // the main button, as in a click with Ctrl on a Mac
     fireEvent.contextMenu(cell('A', MONDAY));
     expect(dialog()).toBeInTheDocument();
-    act(() => fromBox().focus());
+    act(() => partRadio().focus());
     await userEvent.tab({ shift: true });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(cell('A', MONDAY)).toHaveFocus();
@@ -1272,6 +1200,7 @@ describe('where the menu sits', () => {
     renderMonth(plan(1));
     await userEvent.click(cell('A', MONDAY));
     await userEvent.click(item('Lékař…'));
+    await userEvent.click(partRadio());
     expect(screen.getByRole('dialog').style.top).toBe('634px'); // under the cell
     await userEvent.click(screen.getByRole('button', { name: 'Uložit lékaře' })); // no times
     expect(screen.getByRole('alert')).toBeInTheDocument();
@@ -1283,6 +1212,7 @@ describe('where the menu sits', () => {
     renderMonth(plan(1));
     await userEvent.click(cell('A', MONDAY));
     await userEvent.click(item('Lékař…'));
+    await userEvent.click(partRadio());
     await userEvent.click(screen.getByRole('button', { name: 'Uložit lékaře' }));
     expect(screen.getByRole('dialog').style.top).toBe('456px');
     await userEvent.type(screen.getByLabelText('od'), '08:00'); // a change takes the message away
