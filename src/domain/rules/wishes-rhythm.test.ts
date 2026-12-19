@@ -1,13 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import { mulberry32 } from '../../generator/rng';
-import { ctxFor, noWishes, rowsOf, rules, run, units } from '../../test/rulekit';
+import { ctxFor, rowsOf, rules, run, units } from '../../test/rulekit';
 import type { PersonPatch } from '../../test/rulekit';
-import type { MonthContext } from '../context';
 import { defaultSettings } from '../defaults';
 import { fmtH } from '../format';
-import type { Level, Settings, WishId } from '../types';
 import { evaluatePerson } from './person';
 import type { Finding } from './types';
+import { OVERTIME_PER_HOUR, WARNING } from './weights';
 
 // fmtH is counted (the real one still runs), so that a test can see whether a message text was
 // built.
@@ -17,14 +16,14 @@ vi.mock('../format', async (importOriginal) => {
 });
 
 const c = ctxFor('2027-02', 1);
-const u = (strip: string, id: Parameters<typeof units>[2], ctx = c) => units(run(ctx, rowsOf(ctx, [strip])), ctx, id);
+const u = (strip: string, id: Parameters<typeof units>[1], ctx = c) => units(run(ctx, rowsOf(ctx, [strip])), id);
 
 describe('rhythm wishes', () => {
   it('W1: overtime above FPD', () => {
     const s = 'R2 R2 R2 R2 R2 R12 R12 | - R2 R2 R2 R2 - - | R2 R2 R2 R2 R2 - - | R2 R2 R2';
     const ev = run(c, rowsOf(c, [s]));
     expect(ev.persons[0].hours).toBe(150.5);
-    expect(units(ev, c, 'W1')).toBeCloseTo(0.5);
+    expect(units(ev, 'W1')).toBeCloseTo(0.5);
   });
 });
 
@@ -36,13 +35,8 @@ describe('rhythm wishes', () => {
  * The wishes this file tests together: W1, and W4b, whose detail is in `nights.test.ts`. W4c, red
  * now, is there too.
  */
+type WishId = 'W1' | 'W4b';
 const RHYTHM: WishId[] = ['W1', 'W4b'];
-/** Wish levels with only these wishes on: a score is then that of the musts and these wishes. */
-function onlyRhythm(): Settings['wishLevels'] {
-  const levels = noWishes();
-  for (const id of RHYTHM) levels[id] = 3;
-  return levels;
-}
 /** 150.5 h in February 2027, whose FPD is 150 h: half an hour of overtime (W1). */
 const OVERTIME = 'R2 R2 R2 R2 R2 R12 R12 | - R2 R2 R2 R2 - - | R2 R2 R2 R2 R2 - - | R2 R2 R2';
 /** `n` empty days, then `codes`. */
@@ -63,7 +57,7 @@ describe('W1 in detail', () => {
       person: 0,
       days: [],
       message: 'přesčas 0,5 h',
-      penalty: 0.5 * c.weights.W1,
+      penalty: 0.5 * OVERTIME_PER_HOUR,
     }]);
   });
   it('counts every hour over the FPD', () => {
@@ -73,7 +67,7 @@ describe('W1 in detail', () => {
   it('asks nothing at the FPD or below it, whatever the previous month held', () => {
     expect(u(fpd, 'W1')).toBe(0);
     expect(u('R2 R2', 'W1')).toBe(0);
-    expect(units(run(c, rowsOf(c, [fpd], ['R12 R12 R12 R12 R12 R12 R12'])), c, 'W1')).toBe(0);
+    expect(units(run(c, rowsOf(c, [fpd], ['R12 R12 R12 R12 R12 R12 R12'])), 'W1')).toBe(0);
   });
   it('measures person p against the FPD of person p', () => {
     const t = ctxFor('2027-02', [{}, { activeFrom: '2027-02-15' }]); // FPD 150 h and 75 h
@@ -111,38 +105,24 @@ describe('the wishes of a person', () => {
     for (const id of RHYTHM) expect(seen).toContain(id);
   });
   it('add up: the findings make the score, and the wishes leave the must units alone', () => {
-    // only these wishes on, so that wishes of other files cannot come into it
-    const person: PersonPatch[] = [{}];
-    const mine = ctxFor('2027-02', person, { wishLevels: onlyRhythm() });
-    const none = ctxFor('2027-02', person, { wishLevels: noWishes() });
     const seen: Finding[] = [];
-    const withSink = evaluatePerson(mine, 0, row, (f) => seen.push(f));
-    const musts = evaluatePerson(none, 0, row);
-    expect(withSink).toEqual(evaluatePerson(mine, 0, row));
-    expect(withSink.stats).toEqual(musts.stats);
-    // the warnings with a fixed penalty (M10, M12) are in both scores
+    const withSink = evaluatePerson(messyCtx, 0, row, (f) => seen.push(f));
+    const plain = evaluatePerson(messyCtx, 0, row);
+    expect(withSink).toEqual(plain);
+    // the findings carry every penalty of the person, the wishes among them
+    const sum = seen.reduce((total, f) => total + f.penalty, 0);
+    expect(withSink.score).toBeCloseTo(sum, 3);
     const wishes = seen.filter((f) => RHYTHM.includes(f.rule as WishId));
-    const sum = wishes.reduce((total, f) => total + f.penalty, 0);
-    expect(withSink.score - musts.score).toBeCloseTo(sum, 3);
-    expect(sum).toBeGreaterThan(0);
+    expect(wishes.reduce((total, f) => total + f.penalty, 0)).toBeGreaterThan(0);
   });
-  it.each<[WishId, string]>([
-    ['W1', OVERTIME],
-    ['W4b', 'R2 N N'],
-  ])('%s costs the weight of its own level, and nothing when switched off', (id, strip) => {
-    const at = (level: Level) =>
-      ctxFor('2027-02', 1, { wishLevels: { ...defaultSettings().wishLevels, [id]: level } });
-    const cost = (ctx: MonthContext) =>
-      found(id, strip, [], ctx).reduce((sum, f) => sum + f.penalty, 0);
-    expect(cost(at(1))).toBeGreaterThan(0);
-    expect(cost(at(5)) / cost(at(1))).toBe(16); // level 5 is x4, level 1 is x0.25
-    expect(u(strip, id, at(5))).toBe(u(strip, id, at(1))); // the units do not depend on the level
-    expect(found(id, strip, [], at(0))).toEqual([]);
-  });
-  it('are switched off one by one: the others go on', () => {
-    const k = ctxFor('2027-02', 1, { wishLevels: { ...defaultSettings().wishLevels, W4b: 0 } });
-    expect(found('W4b', 'R2 N N', [], k)).toEqual([]);
-    expect(found('W1', OVERTIME, [], k)).not.toEqual([]);
+  it('W1 costs OVERTIME_PER_HOUR an hour, W4b costs WARNING a finding', () => {
+    const w1 = found('W1', OVERTIME);
+    expect(w1.map((f) => f.penalty)).toEqual([0.5 * OVERTIME_PER_HOUR]);
+    const w4b = found('W4b', 'R2 N N');
+    expect(w4b.length).toBeGreaterThan(0);
+    expect(w4b.every((f) => f.penalty === WARNING)).toBe(true);
+    expect(u(OVERTIME, 'W1')).toBeCloseTo(0.5);
+    expect(u('R2 N N', 'W4b')).toBe(w4b.length);
   });
   it('builds no message text unless a sink is given', () => {
     vi.mocked(fmtH).mockClear();
@@ -156,9 +136,7 @@ describe('the wishes of a person', () => {
 describe('the wishes on rows of any kind', () => {
   // A row of 35 cells with a bit of everything, from a fixed seed.
   const people: PersonPatch[] = [{}, {}, {}, {}];
-  // only the wishes of this file on, so that wishes of other files cannot come into it
-  const t = ctxFor('2027-02', people, { wishLevels: onlyRhythm() });
-  const off = ctxFor('2027-02', people, { wishLevels: noWishes() });
+  const t = ctxFor('2027-02', people);
   const mineOf = (found: Finding[]) => found.filter((f) => RHYTHM.includes(f.rule as WishId));
 
   it('are scored the same with and without a sink, and every penalty is listed', () => {
@@ -175,13 +153,11 @@ describe('the wishes on rows of any kind', () => {
       const p = k % t.people.length;
       const seen: Finding[] = [];
       const withSink = evaluatePerson(t, p, row, (f) => seen.push(f));
-      const musts = evaluatePerson(off, p, row);
       expect(withSink).toEqual(evaluatePerson(t, p, row));
-      expect(withSink.stats).toEqual(musts.stats);
 
       const wishes = mineOf(seen);
-      const sum = wishes.reduce((total, f) => total + f.penalty, 0);
-      expect(withSink.score - musts.score).toBeCloseTo(sum, 3);
+      const sum = seen.reduce((total, f) => total + f.penalty, 0);
+      expect(withSink.score).toBeCloseTo(sum, 3);
       for (const f of wishes) {
         expect(f.severity).toBe('warning');
         expect(f.person).toBe(p);
@@ -192,11 +168,6 @@ describe('the wishes on rows of any kind', () => {
         if (f.days.length > 0) expect(Math.max(...f.days)).toBeGreaterThanOrEqual(t.first);
       }
       listedWishes += wishes.length;
-
-      // a wish that is switched off scores nothing and reports nothing
-      const quiet: Finding[] = [];
-      evaluatePerson(off, p, row, (f) => quiet.push(f));
-      expect(mineOf(quiet)).toEqual([]);
     }
     expect(listedWishes).toBeGreaterThan(1000); // the rows really did fire wishes
   });
@@ -214,15 +185,6 @@ describe('the findings of a month', () => {
     'R1 R1 - - - - - | N N N - - - - | R2 R2 R2 R2 R2',
   ];
   const tails = ['R1 R1 R1 R1 R1 R1 R1', '- - - - N N N', '- - - - - N N'];
-  const levelSets: Array<[string, Settings['wishLevels']]> = [
-    ['the default levels', defaultSettings().wishLevels],
-    ['every wish off', noWishes()],
-    ['only these wishes on', onlyRhythm()],
-    ['every wish at 5', { ...defaultSettings().wishLevels, ...Object.fromEntries(
-      Object.keys(defaultSettings().wishLevels).map((id) => [id, 5])) }],
-    ['a mixture', { ...defaultSettings().wishLevels, W1: 0, W4b: 4 }],
-  ];
-
   it('has a message on every finding', () => {
     const ctx = ctxFor('2027-02', team);
     const ev = run(ctx, rowsOf(ctx, strips, tails));
@@ -232,8 +194,8 @@ describe('the findings of a month', () => {
       expect(seen).toContain(id); // the month really breaks every rule of this file
     }
   });
-  it.each(levelSets)('with %s, the findings add up to the score', (_, wishLevels) => {
-    const ctx = ctxFor('2027-02', team, { wishLevels });
+  it('the findings add up to the score', () => {
+    const ctx = ctxFor('2027-02', team);
     const ev = run(ctx, rowsOf(ctx, strips, tails));
     const sum = ev.findings.reduce((total, f) => total + f.penalty, 0);
     expect(ev.score).toBeGreaterThan(0);

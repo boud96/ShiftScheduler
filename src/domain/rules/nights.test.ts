@@ -4,12 +4,10 @@ import { brief, ctxFor, rowsOf, run } from '../../test/rulekit';
 import type { PersonPatch } from '../../test/rulekit';
 import { Code, isNight, isShift } from '../codes';
 import type { MonthContext } from '../context';
-import { defaultSettings } from '../defaults';
-import type { Level } from '../types';
 import { evaluateMonth } from './evaluate';
 import { afterNights, beforeNights } from './nights';
 import type { Finding, PersonStats, RuleId } from './types';
-import { BASE_WEIGHTS, HARD, LEVEL_MULT } from './weights';
+import { HARD, WARNING } from './weights';
 
 // February 2027 starts on a Monday: day k of the month (counted from 0) is weekday k mod 7, and its
 // weekends are days 5-6, 12-13, 19-20 and 26-27. A strip starts on Mon 1 February; a tail strip
@@ -42,7 +40,7 @@ describe('nights', () => {
   it(
     'W4b warns of a shift on the day before the first night, and of nothing two days before',
     () => {
-      expect(of(t, 'R1 N N', 'W4b')).toEqual([{ severity: 'warning', penalty: t.weights.W4b,
+      expect(of(t, 'R1 N N', 'W4b')).toEqual([{ severity: 'warning', penalty: WARNING,
         days: [d, d + 1], message: 'před nočními chybí den volna' }]);
       expect(of(t, 'R1 - N N', 'W4b')).toEqual([]);
     },
@@ -171,19 +169,12 @@ describe('W4b in detail', () => {
   it('sees a night on the last day of the month', () => {
     expect(said('W4b', pad(26, 'R12', 'N12'))).toEqual([{ message: BEFORE, days: [26, 27] }]);
   });
-  it('costs the weight of its level for each finding, and is not listed when switched off', () => {
-    const at = (level: Level) =>
-      ctxFor('2027-02', 1, { wishLevels: { ...defaultSettings().wishLevels, W4b: level } });
+  it('costs WARNING for each finding', () => {
     const [row] = rowsOf(t, ['R1 N - R2 N N']);
-    for (const level of [1, 2, 3, 4, 5] as const) {
-      const weight = BASE_WEIGHTS.W4b * LEVEL_MULT[level];
-      expect(of(at(level), 'R1 N', 'W4b')).toEqual([
-        { severity: 'warning', penalty: weight, days: [d, d + 1], message: BEFORE },
-      ]);
-      expect(beforeNights(at(level), 0, row)).toBe(2 * weight);
-    }
-    expect(of(at(0), 'R1 N', 'W4b')).toEqual([]);
-    expect(beforeNights(at(0), 0, row, () => expect.unreachable())).toBe(0);
+    expect(of(t, 'R1 N', 'W4b')).toEqual([
+      { severity: 'warning', penalty: WARNING, days: [d, d + 1], message: BEFORE },
+    ]);
+    expect(beforeNights(t, 0, row)).toBe(2 * WARNING);
   });
 });
 
@@ -245,14 +236,13 @@ describe('the rules of nights, on rows of any kind', () => {
       expect([score, loud.mustUnits]).toEqual([HARD * slow.after.length, slow.after.length]);
       expect([afterNights(ctx, p, row, quiet), quiet.mustUnits]).toEqual([score, loud.mustUnits]);
 
-      const { W4b } = ctx.weights;
       const before: Finding[] = [];
       const cost = beforeNights(ctx, p, row, (f) => before.push(f));
       expect(before.map(({ days, message }) => ({ days, message }))).toEqual(slow.before);
       for (const f of before) {
-        expect([f.rule, f.severity, f.person, f.penalty]).toEqual(['W4b', 'warning', p, W4b]);
+        expect([f.rule, f.severity, f.person, f.penalty]).toEqual(['W4b', 'warning', p, WARNING]);
       }
-      expect(cost).toBe(W4b * slow.before.length);
+      expect(cost).toBe(WARNING * slow.before.length);
       expect(beforeNights(ctx, p, row)).toBe(cost);
 
       listed += after.length + before.length;

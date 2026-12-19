@@ -4,7 +4,6 @@ import { workSpan } from './rules/work';
 import { withCode } from './cell';
 import { Code, codeFromName, isAbsence, isShift, nameOf } from './codes';
 import type { CodeInt } from './codes';
-import { effectiveWeights } from './rules/weights';
 import type {
   AppData,
   ISODate,
@@ -14,7 +13,6 @@ import type {
   PersonId,
   Settings,
   ShiftName,
-  WishId,
 } from './types';
 
 /**
@@ -68,7 +66,6 @@ export interface MonthContext {
   first: number;
   people: EnginePerson[];
   settings: Settings;
-  weights: Record<WishId, number>;
 }
 
 /** A month as a grid of codes: one row per person, one column per day of `ctx.days`. */
@@ -208,7 +205,6 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
       first: TAIL_DAYS,
       people,
       settings,
-      weights: effectiveWeights(settings.wishLevels),
     },
     rows,
     fixed,

@@ -10,7 +10,6 @@ import type {
   PersonId,
   Settings,
   StoredCell,
-  WishId,
 } from '../domain/types';
 
 /** The version of the save file format that this app writes. */
@@ -177,6 +176,7 @@ const DELETED_SETTINGS = [
   'twelveTarget',
   'fairnessWindowMonths',
   'festiveDays',
+  'wishLevels',
 ] as const;
 
 /** The entries of `prefs` that Phase 2 deleted: an older file still holds them. */
@@ -185,16 +185,11 @@ const DELETED_PREFS = ['nights', 'weekendStyle', 'afterWeekend', 'afterNights'] 
 /** The settings of a file, completed from the defaults where an older file has no such entry. */
 function completeSettings(given: Json): Settings {
   const defaults = defaultSettings();
-  // Only the wishes the app has stay: an older file may hold those of rules that are gone.
-  const wishes = fillIn(defaults.wishLevels, given.wishLevels);
   return {
     ...fillIn(defaults, without(given, DELETED_SETTINGS)),
-    // A later version may add a shift or a wish, so these are filled in entry by entry.
+    // A later version may add a shift, so these are filled in entry by entry.
     shifts: fillIn(defaults.shifts, given.shifts),
     coverage: fillIn(defaults.coverage, given.coverage),
-    wishLevels: Object.fromEntries(
-      Object.keys(defaults.wishLevels).map((id) => [id, wishes[id as WishId]]),
-    ) as Settings['wishLevels'],
   };
 }
 
@@ -247,8 +242,7 @@ function completePerson(given: Json & { id: string; name: string }): Person {
  * Each cell is then read as `withCode(cell, cell.code ?? null, settings, cell.hours)` (see
  * `readCells`): a pin, a layer that does not fit the code of its cell and an unknown key go
  * (ruling R28), and a cell left with nothing is dropped. The settings and the person entries of
- * the rules that Phase 2 deleted are dropped by name, and `wishLevels` keeps only the wishes the
- * app has.
+ * the rules that Phase 2 deleted are dropped by name (`wishLevels` among them).
  *
  * Versions 1 and 2, which Phase 1 and Phase 1.1 wrote, are opened too. Version 2 differs from
  * version 3 only by what it lacks, the code L and the layers of a cell, besides the pins and the

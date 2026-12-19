@@ -41,15 +41,11 @@ describe('defaultSettings', () => {
     expect(s.minWeekendShifts).toBe(2);
     expect(s.weeklyRestHours).toBe(35);
   });
-  it('rates the 2 wishes at level 3', () => {
-    const { wishLevels } = defaultSettings();
-    expect(Object.keys(wishLevels).sort()).toEqual(['W1', 'W4b']);
-    expect(Object.values(wishLevels).every((level) => level === 3)).toBe(true);
-  });
   it('has the generator time budget and holds no setting of the deleted rules', () => {
     const s = defaultSettings();
     const deleted = [
       'minRestHours', 'maxTwelvePerMonth', 'twelveTarget', 'fairnessWindowMonths', 'festiveDays',
+      'wishLevels',
     ];
     for (const gone of deleted) {
       expect(s).not.toHaveProperty(gone);

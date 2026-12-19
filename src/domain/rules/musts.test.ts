@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { brief, ctxFor, noWishes, rowsOf, run, rules } from '../../test/rulekit';
+import { brief, ctxFor, rowsOf, run, rules } from '../../test/rulekit';
 import type { PersonPatch } from '../../test/rulekit';
 import { buildMonthGrid } from '../context';
 import type { MonthContext } from '../context';
@@ -7,7 +7,7 @@ import { defaultSettings, newAppData } from '../defaults';
 import type { CodeName, Settings } from '../types';
 import { evaluateMonth } from './evaluate';
 import type { RuleId } from './types';
-import { BELOW_FPD, GAP, HARD, WARNING } from './weights';
+import { BELOW_FPD, GAP, HARD, OVERTIME_PER_HOUR, WARNING } from './weights';
 const c = ctxFor('2027-02', 1);
 const n = (strip: string, id: Parameters<typeof rules>[1], tail?: string) =>
   rules(run(c, rowsOf(c, [strip], tail ? [tail] : [])), id).length;
@@ -148,13 +148,14 @@ describe('M1 in detail', () => {
   });
 });
 
-// An exact score is the score of the musts alone only with the wishes off. At their default levels
-// a wish adds its own penalty, and the global wishes add a term of their own. The weekend minimum
-// (M12) is switched off in these contexts too: it is tested apart, and would add WARNING to the
-// score for each weekend shift that a person has not got.
+// An exact score is the score of the musts alone only in a month with no warning. These months have
+// no FPD, so a plan with shifts would hold overtime (W1), and a test that wants the musts alone
+// compares `mustScore`. The weekend minimum (M12) is switched off in these contexts too: it is
+// tested apart, and would add WARNING to the score for each weekend shift that a person has not
+// got.
 describe('must units and scores', () => {
   const k = ctxFor('2027-02', 1, {
-    coverage: noCoverage, wishLevels: noWishes(), minWeekendShifts: 0,
+    coverage: noCoverage, minWeekendShifts: 0,
   });
   it('count a unit per broken rule or shift over the limit, and one for being below FPD', () => {
     // O -> R12 leaves 8 h of rest, which the 12 h before the R1 do not make up: M2, red
@@ -168,7 +169,7 @@ describe('must units and scores', () => {
     expect(twelve.score).toBe(BELOW_FPD * (150 - 57.5));
   });
   it('count a missing person for each gap, and a person below FPD', () => {
-    const bare = ctxFor('2027-02', 1, { wishLevels: noWishes(), minWeekendShifts: 0 });
+    const bare = ctxFor('2027-02', 1, { minWeekendShifts: 0 });
     const ev = run(bare, rowsOf(bare, []));
     expect(ev.mustUnits).toBe(20 * 5 + 8 * 2 + 1);
     expect(ev.score).toBe((20 * 5 + 8 * 2) * GAP + BELOW_FPD * 150);
@@ -237,7 +238,7 @@ describe('the day after the month', () => {
 
   describe('score and units', () => {
     const k = ctxFor('2027-02', [{ nextDay: 'x' }], {
-      coverage: noCoverage, wishLevels: noWishes(), minWeekendShifts: 0,
+      coverage: noCoverage, minWeekendShifts: 0,
     });
     it('count a unit and HARD for each, with a sink or without', () => {
       const ev = run(k, rowsOf(k, [at(27, 'N12')]));
@@ -247,7 +248,7 @@ describe('the day after the month', () => {
     });
     it('are what they were when nothing is stored for the day after', () => {
       const bare = ctxFor('2027-02', 1, {
-        coverage: noCoverage, wishLevels: noWishes(), minWeekendShifts: 0,
+        coverage: noCoverage, minWeekendShifts: 0,
       });
       const ev = run(bare, rowsOf(bare, [at(27, 'N12')]));
       expect(ev.persons[0].mustUnits).toBe(1);
@@ -255,7 +256,7 @@ describe('the day after the month', () => {
     });
     it('add the unit to the person of the last day only, and leave the others alone', () => {
       const two = ctxFor('2027-02', [{ nextDay: 'x' }, { nextDay: 'x' }],
-        { coverage: noCoverage, wishLevels: noWishes(), minWeekendShifts: 0 });
+        { coverage: noCoverage, minWeekendShifts: 0 });
       const ev = run(two, rowsOf(two, [at(27, 'N12'), at(27, 'R12')]));
       expect(ev.persons.map((s) => s.mustUnits)).toEqual([2, 1]);
     });
@@ -273,10 +274,10 @@ const strip = (shifts: Record<number, string>): string => {
 };
 /** A strip with R12 on the given days (counted from 0). */
 const r12 = (...days: number[]): string => strip(Object.fromEntries(days.map((d) => [d, 'R12'])));
-/** A month with nothing to score but the rules of the person: no coverage, no FPD, no wishes. */
+/** A month with nothing to score but the rules of the person: no coverage, no FPD. */
 const bare = (people: PersonPatch[], settings: Partial<Settings> = {}, month = '2027-02') =>
   ctxFor(month, people, {
-    coverage: noCoverage, fpdHoursPerWeekday: 0, wishLevels: noWishes(), ...settings,
+    coverage: noCoverage, fpdHoursPerWeekday: 0, ...settings,
   });
 /** The findings of rule `id` for the strips of a team. */
 const found = (ctx: MonthContext, id: Parameters<typeof rules>[1], ...strips: string[]) =>
@@ -361,9 +362,12 @@ describe('M12 in detail', () => {
     const k = bare([{}]);
     const none = run(k, rowsOf(k, []));
     expect([none.persons[0].mustUnits, none.mustUnits, none.score]).toEqual([0, 0, 2 * WARNING]);
+    // The FPD is 0, so each R12 (11.5 h) is overtime (W1), which the score holds as well.
     const one = run(k, rowsOf(k, [r12(5)]));
-    expect([one.persons[0].mustUnits, one.mustUnits, one.score]).toEqual([0, 0, WARNING]);
+    expect([one.persons[0].mustUnits, one.mustUnits, one.score])
+      .toEqual([0, 0, WARNING + 11.5 * OVERTIME_PER_HOUR]);
     const met = run(k, rowsOf(k, [r12(5, 6)]));
-    expect([met.persons[0].mustUnits, met.mustUnits, met.score]).toEqual([0, 0, 0]);
+    expect([met.persons[0].mustUnits, met.mustUnits, met.score])
+      .toEqual([0, 0, 23 * OVERTIME_PER_HOUR]);
   });
 });

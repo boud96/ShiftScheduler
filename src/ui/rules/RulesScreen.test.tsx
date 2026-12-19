@@ -9,10 +9,8 @@ import type {
   AppData,
   CodeName,
   ISODate,
-  Level,
   PersonId,
   Settings,
-  WishId,
 } from '../../domain/types';
 import { memoryStorage } from '../../storage/adapter';
 import { syntheticTeam } from '../../test/team';
@@ -21,7 +19,6 @@ import { App } from '../App';
 import { MonthScreen } from '../month/MonthScreen';
 import { reduce } from '../reducer';
 import { AppProvider, useApp } from '../store';
-import { WISH_LABELS } from '../text';
 import { RulesScreen } from './RulesScreen';
 
 // The tests look at the actions that reach the reducer, so it calls through to the real one and
@@ -127,20 +124,7 @@ const NUMBERS = [
   invalid: readonly string[];
 }>;
 
-/** The wishes in the order of the screen, with their labels. */
-const WISHES: ReadonlyArray<readonly [WishId, string]> = [
-  ['W1', 'Co nejméně přesčasů'],
-  ['W4b', 'Před nočními volno'],
-];
-
-/** The levels from 0 to 5, as the options show them. */
-const LEVELS = ['0 – vypnuto', '1', '2', '3 – běžně', '4', '5 – hodně'];
-
 const number = (label: string) => screen.getByRole('spinbutton', { name: label });
-const wish = (label: string) => screen.getByRole('combobox', { name: label });
-const optionsOf = (box: HTMLElement) =>
-  Array.from((box as HTMLSelectElement).options, (option) => option.text);
-
 /** Replaces what is in a box, by typing. */
 async function enter(box: HTMLElement, text: string) {
   await userEvent.clear(box);
@@ -160,23 +144,23 @@ describe('the brief', () => {
     expect(screen.queryByText('Odpočinek mezi směnami (h)')).toBeNull();
   });
 
-  it('switches a wish off', async () => {
+  it('has no levels of the wishes', () => {
     renderRules();
-    await userEvent.selectOptions(wish('Před nočními volno'), '0 – vypnuto');
-    expect(settings().wishLevels.W4b).toBe(0);
+    expect(screen.queryByText('Důležitost přání')).toBeNull();
+    expect(screen.queryByText('Co nejméně přesčasů')).toBeNull();
   });
 });
 
 // --- The screen -------------------------------------------------------------------------------
 
 describe('the screen', () => {
-  it('has the two sections, each named by its heading', () => {
+  it('has one section, named by its heading', () => {
     renderRules();
-    for (const name of ['Nastavení', 'Důležitost přání']) {
-      const section = screen.getByRole('region', { name });
-      expect(within(section).getByRole('heading', { level: 2, name })).toBeInTheDocument();
-    }
-    expect(screen.getAllByRole('region')).toHaveLength(2);
+    const section = screen.getByRole('region', { name: 'Nastavení' });
+    expect(
+      within(section).getByRole('heading', { level: 2, name: 'Nastavení' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('region')).toHaveLength(1);
   });
 
   it('holds the three numbers, in the order of the screen, in Nastavení', () => {
@@ -189,34 +173,17 @@ describe('the screen', () => {
     expect(section.queryByRole('combobox')).toBeNull();
   });
 
-  it('holds one select for each wish, W1 and W4b, in Důležitost přání', () => {
-    renderRules();
-    const section = within(screen.getByRole('region', { name: 'Důležitost přání' }));
-    const boxes = section.getAllByRole('combobox');
-    const shown = boxes.map((box) => (box as HTMLSelectElement).labels?.[0]?.textContent);
-    expect(shown).toEqual(WISHES.map(([, label]) => label));
-    // The list is the one of the labels, so that a wish with a label cannot be left off the screen.
-    expect(shown).toEqual(Object.values(WISH_LABELS));
-    expect(section.queryByRole('spinbutton')).toBeNull();
-  });
-
-  it('shows the numbers that are stored, and the level of each wish', () => {
+  it('shows the numbers that are stored', () => {
     const data = newAppData();
     Object.assign(data.settings, {
       weeklyRestHours: 36.5,
       maxDaysInRow: 5,
       minWeekendShifts: 3,
     });
-    WISHES.forEach(([id], i) => {
-      data.settings.wishLevels[id] = (i % 6) as Level;
-    });
     renderRules(data);
     expect(number('Týdenní odpočinek (h)')).toHaveValue(36.5);
     expect(number('Max. dní v kuse')).toHaveValue(5);
     expect(number('Min. víkendových směn za měsíc')).toHaveValue(3);
-    WISHES.forEach(([, label], i) => {
-      expect(wish(label), label).toHaveDisplayValue(LEVELS[i % 6]);
-    });
   });
 
   it('shows the defaults of a new plan', () => {
@@ -224,7 +191,6 @@ describe('the screen', () => {
     expect(NUMBERS.map((n) => (number(n.label) as HTMLInputElement).valueAsNumber)).toEqual([
       35, 6, 2,
     ]);
-    for (const [, label] of WISHES) expect(wish(label), label).toHaveDisplayValue('3 – běžně');
   });
 
   it('shows the settings of another plan that is opened', async () => {
@@ -236,16 +202,12 @@ describe('the screen', () => {
       maxDaysInRow: 7,
       minWeekendShifts: 0,
     });
-    other.settings.wishLevels.W1 = 5;
-    other.settings.wishLevels.W4b = 0;
     act(() => {
       app.dispatch({ type: 'load', data: other });
     });
     expect(number('Týdenní odpočinek (h)')).toHaveValue(30);
     expect(number('Max. dní v kuse')).toHaveValue(7);
     expect(number('Min. víkendových směn za měsíc')).toHaveValue(0);
-    expect(wish('Co nejméně přesčasů')).toHaveDisplayValue('5 – hodně');
-    expect(wish('Před nočními volno')).toHaveDisplayValue('0 – vypnuto');
   });
 
   it('has no settings of 12-hour shifts', () => {
@@ -288,7 +250,6 @@ describe.each(NUMBERS)('the number $label', (n) => {
     expect(settings()).toEqual({ ...before, [n.key]: Number(n.valid[1]) });
     expect(settings().shifts).toBe(before.shifts);
     expect(settings().coverage).toBe(before.coverage);
-    expect(settings().wishLevels).toBe(before.wishLevels);
   });
 
   it('takes the least, the most and the numbers between', () => {
@@ -374,77 +335,12 @@ describe('what the screen dispatches', () => {
     ]);
   });
 
-  it('stores a wish with the levels of both wishes, the one that changed among them', async () => {
-    renderRules();
-    await userEvent.selectOptions(wish('Před nočními volno'), '0 – vypnuto');
-    // The patch replaces the levels as they are, so it holds every one of them.
-    const levels = { ...newAppData().settings.wishLevels, W4b: 0 };
-    expect(dispatched()).toEqual([{ type: 'updateSettings', patch: { wishLevels: levels } }]);
-  });
-
-  it('builds the levels of a second change on the first, not on the plan as it was', async () => {
-    renderRules();
-    await userEvent.selectOptions(wish('Co nejméně přesčasů'), '0 – vypnuto');
-    await userEvent.selectOptions(wish('Před nočními volno'), '5 – hodně');
-    const levels = { ...newAppData().settings.wishLevels, W1: 0, W4b: 5 };
-    expect(dispatched().at(-1)).toEqual({ type: 'updateSettings', patch: { wishLevels: levels } });
-  });
-
   it('dispatches nothing for a number that is not good, or is the one stored', async () => {
     renderRules();
     for (const n of NUMBERS) {
       for (const text of [...n.invalid, String(n.stored)]) paste(number(n.label), text);
     }
     expect(dispatched()).toEqual([]);
-  });
-});
-
-// --- The wishes -------------------------------------------------------------------------------
-
-describe('a wish', () => {
-  it('offers the six levels, from 0 – vypnuto to 5 – hodně', () => {
-    renderRules();
-    for (const [, label] of WISHES) expect(optionsOf(wish(label)), label).toEqual(LEVELS);
-  });
-
-  it.each(WISHES)('%s is stored under its own id when %s is changed', async (id, label) => {
-    renderRules();
-    const before = settings();
-    await userEvent.selectOptions(wish(label), '5 – hodně');
-    expect(settings().wishLevels[id]).toBe(5);
-    // The other 2 levels are as they were, and so is everything else in the settings.
-    expect(settings().wishLevels).toEqual({ ...before.wishLevels, [id]: 5 });
-    expect({ ...settings(), wishLevels: null }).toEqual({ ...before, wishLevels: null });
-    expect(wish(label)).toHaveDisplayValue('5 – hodně');
-  });
-
-  it('is stored as the number of the level, for each of the six', async () => {
-    renderRules();
-    // The new plan holds 3, so start with a level that changes it, and go up and down.
-    const steps: Array<[string, number]> = [
-      ['0 – vypnuto', 0],
-      ['1', 1],
-      ['2', 2],
-      ['3 – běžně', 3],
-      ['4', 4],
-      ['5 – hodně', 5],
-      ['0 – vypnuto', 0],
-    ];
-    for (const [option, level] of steps) {
-      await userEvent.selectOptions(wish('Před nočními volno'), option);
-      expect(settings().wishLevels.W4b, option).toBe(level);
-    }
-  });
-
-  it('keeps the changes to other wishes made before', async () => {
-    renderRules();
-    await userEvent.selectOptions(wish('Co nejméně přesčasů'), '1');
-    await userEvent.selectOptions(wish('Před nočními volno'), '0 – vypnuto');
-    expect(settings().wishLevels).toEqual({
-      ...newAppData().settings.wishLevels,
-      W1: 1,
-      W4b: 0,
-    });
   });
 });
 
@@ -470,9 +366,8 @@ describe('the Pravidla tab', () => {
     // The panels of the other tabs stay in the page, hidden: ask the one that is shown.
     const panel = within(screen.getByRole('tabpanel', { name: 'Pravidla' }));
     expect(panel.getByRole('region', { name: 'Nastavení' })).toBeVisible();
-    expect(panel.getByRole('region', { name: 'Důležitost přání' })).toBeVisible();
     expect(panel.getAllByRole('spinbutton')).toHaveLength(3);
-    expect(panel.getAllByRole('combobox')).toHaveLength(2);
+    expect(panel.queryByRole('combobox')).toBeNull();
     expect(panel.queryByText('Připravuje se…')).toBeNull();
   });
 
@@ -512,8 +407,5 @@ describe('the page as it runs', () => {
     await enter(number('Týdenní odpočinek (h)'), '30.5');
     expect(number('Týdenní odpočinek (h)')).toHaveValue(30.5);
     expect(settings().weeklyRestHours).toBe(30.5);
-
-    await userEvent.selectOptions(wish('Před nočními volno'), '1');
-    expect(settings().wishLevels.W4b).toBe(1);
   });
 });

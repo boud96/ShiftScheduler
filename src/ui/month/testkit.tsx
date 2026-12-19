@@ -1,7 +1,9 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { buildMonthGrid } from '../../domain/context';
 import { newAppData } from '../../domain/defaults';
-import type { AppData, CodeName, ISODate, MonthKey, PersonId, WishId } from '../../domain/types';
+import { evaluateMonth } from '../../domain/rules/evaluate';
+import type { AppData, CodeName, ISODate, MonthKey, PersonId } from '../../domain/types';
 import { memoryStorage } from '../../storage/adapter';
 import { syntheticTeam } from '../../test/team';
 import { inProcessRunner } from '../../worker/runner';
@@ -26,7 +28,8 @@ export function plan(count = 8): AppData {
 
 /**
  * A plan in which nothing is wrong and nothing is wished for, until a test makes it so: no one is
- * below FPD, no shift is required (nor any weekend shift), and every wish is switched off.
+ * below FPD, no shift is required (nor any weekend shift). The warnings cannot be switched off: a plan with
+ * shifts holds overtime (W1) against its FPD of 0.
  */
 export function calm(count = 8): AppData {
   const data = plan(count);
@@ -37,7 +40,23 @@ export function calm(count = 8): AppData {
     range.min = 0;
     range.max = null;
   }
-  for (const id of Object.keys(settings.wishLevels) as WishId[]) settings.wishLevels[id] = 0;
+  return data;
+}
+
+/**
+ * Sets each person's FPD of `month` to the hours the cells give them, with `hoursAdjust`, so that
+ * the plan holds no overtime (W1) and no shortfall (M6). It is for a test about another rule: the
+ * overtime lines cannot be switched off any more, and in `calm()` (FPD 0) every shift is overtime.
+ * Call it once the cells are stored, before the screen is rendered.
+ */
+export function settleHours(data: AppData, month: MonthKey = '2027-01'): AppData {
+  const { ctx, rows, personIds } = buildMonthGrid(data, month);
+  const { persons } = evaluateMonth(ctx, rows);
+  const hoursAdjust: Record<PersonId, number> = {};
+  personIds.forEach((id, i) => {
+    hoursAdjust[id] = persons[i].hours - (ctx.people[i].fpd - (data.months[month]?.hoursAdjust?.[id] ?? 0));
+  });
+  data.months[month] = { ...(data.months[month] ?? { status: 'draft' }), hoursAdjust };
   return data;
 }
 

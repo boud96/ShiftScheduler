@@ -2,7 +2,7 @@ import { Code, isNight, isShift } from '../codes';
 import type { MonthContext } from '../context';
 import { reportMust, reportWarning } from './report';
 import type { PersonStats, Sink } from './types';
-import { HARD } from './weights';
+import { HARD, WARNING } from './weights';
 
 // The rules of the days around a block of nights: N or N12 on days in a row (spec §4.3.2). A day
 // off is any day without a shift: empty, a request or an absence.
@@ -84,9 +84,8 @@ export function afterNights(
 /**
  * W4b for person `p`, a warning: the day before the first night of a block holds a shift. Two days
  * off before nights are best, and one is enough, so only the day before is judged: a shift there
- * is `před nočními chybí den volna` on that day and the first night. Each finding costs the weight
- * of W4b in `ctx.weights`, and adds no must unit; returns the score. With the wish switched off
- * (weight 0) nothing is listed.
+ * is `před nočními chybí den volna` on that day and the first night. Each finding costs
+ * `WARNING` and adds no must unit; returns the score.
  *
  * It judges the blocks whose first night is a day of the month, reading the tail for the day
  * before day 1. A block that began in the previous month was judged with that month.
@@ -95,14 +94,13 @@ export function afterNights(
  */
 export function beforeNights(ctx: MonthContext, p: number, row: Uint8Array, sink?: Sink): number {
   const n = ctx.days.length;
-  const weight = ctx.weights.W4b;
   let score = 0;
   for (let s = ctx.first; s < n; s++) {
     const before = row[s - 1];
     if (!isNight(row[s]) || !isShift(before) || isNight(before)) continue;
-    score += weight;
-    if (sink !== undefined && weight > 0) {
-      reportWarning(sink, 'W4b', p, [s - 1, s], 'před nočními chybí den volna', weight);
+    score += WARNING;
+    if (sink !== undefined) {
+      reportWarning(sink, 'W4b', p, [s - 1, s], 'před nočními chybí den volna', WARNING);
     }
   }
   return score;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { brief, ctxFor, noWishes, rowsOf, run, rules } from '../../test/rulekit';
+import { brief, ctxFor, rowsOf, run, rules } from '../../test/rulekit';
 import { buildMonthGrid } from '../context';
 import type { MonthContext } from '../context';
 import { defaultSettings, newAppData } from '../defaults';
@@ -171,7 +171,7 @@ describe('M2 between two shifts', () => {
 
 describe('the levels of M2', () => {
   const k = ctxFor('2027-02', 1, {
-    coverage: noCoverage, wishLevels: noWishes(), minWeekendShifts: 0,
+    coverage: noCoverage, minWeekendShifts: 0,
   });
 
   it('is one red finding on both cells, worth HARD and a must unit', () => {
@@ -302,7 +302,7 @@ describe('M2 at the edges of the month', () => {
     });
 
     it('scores a red finding HARD and a must unit, and a warning WARNING, with a sink or without', () => {
-      const quiet = { coverage: noCoverage, wishLevels: noWishes(), minWeekendShifts: 0 };
+      const quiet = { coverage: noCoverage, minWeekendShifts: 0 };
       const rowsFor = (k: MonthContext) => rowsOf(k, [at(30, 'O')]); // an O on Wed 31 March
       // O until 22:30, then the R1 of 1 April: 7,5 h
       const red = mar('R1', { ...quiet, ...shifts({ O: { start: 870, end: 1350, hours: 7.5 } }) });

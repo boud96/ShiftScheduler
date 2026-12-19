@@ -764,9 +764,9 @@ describe('updateSettings', () => {
 
   it('replaces a nested setting as a whole', () => {
     const data = plan();
-    const wishLevels = { ...data.settings.wishLevels, W4b: 0 as const };
-    const next = reduce(data, { type: 'updateSettings', patch: { wishLevels } });
-    expect(next.settings.wishLevels).toEqual(wishLevels);
+    const shifts = { ...data.settings.shifts, R1: { ...data.settings.shifts.R1, hours: 7 } };
+    const next = reduce(data, { type: 'updateSettings', patch: { shifts } });
+    expect(next.settings.shifts).toEqual(shifts);
     expect(next.settings.coverage).toBe(data.settings.coverage);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { ctxFor, noWishes, rowsOf, run } from '../../test/rulekit';
+import { ctxFor, rowsOf, run } from '../../test/rulekit';
 import { defaultSettings } from '../defaults';
 import { fmtH } from '../format';
 import { evaluateDay } from './day';
@@ -165,7 +165,7 @@ describe('the sink', () => {
 
 describe('evaluateMonth', () => {
   it('sums the scores of the persons and the days, and counts the must units of both', () => {
-    const t = ctxFor('2027-02', 3, { wishLevels: noWishes() });
+    const t = ctxFor('2027-02', 3);
     const rows = rowsOf(t, ['R1 R2 O', 'O R1 - N', 'N12 - - - - R12']);
     const ev = evaluateMonth(t, rows);
     let score = 0;
@@ -202,8 +202,8 @@ describe('evaluateMonth', () => {
     expect(ev.findings.filter((f) => f.severity === 'warning').map((f) => [f.rule, f.person]))
       .toEqual([['M12', 1]]);
   });
-  it('scores what it lists: with the wishes off, the score is the sum of the penalties', () => {
-    const t = ctxFor('2027-02', [{}, {}, {}], { wishLevels: noWishes() });
+  it('scores what it lists: the score is the sum of the penalties', () => {
+    const t = ctxFor('2027-02', [{}, {}, {}]);
     const ev = run(t, rowsOf(t, [
       'R1 N - N', // a single day off after the night of Tue: W4c; no weekend shift: M12
       `${five} | - - R12 R12`, // R12 on weekdays: M1 on those days
@@ -212,7 +212,8 @@ describe('evaluateMonth', () => {
     const musts = ev.findings.filter((f) => f.severity === 'must');
     expect(new Set(musts.map((f) => f.rule))).toEqual(new Set(['M1', 'M2', 'M4', 'M6', 'W4c']));
     const warnings = ev.findings.filter((f) => f.severity === 'warning');
-    expect(warnings.map((f) => [f.rule, f.person])).toEqual([['M12', 0], ['M12', 2]]);
+    // W4b: the R1 of the first person is the day before a night (it was switched off before)
+    expect(warnings.map((f) => [f.rule, f.person])).toEqual([['W4b', 0], ['M12', 0], ['M12', 2]]);
     expect(ev.score).toBeCloseTo(ev.findings.reduce((sum, f) => sum + f.penalty, 0), 3);
   });
 });

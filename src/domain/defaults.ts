@@ -27,7 +27,6 @@ export function defaultSettings(): Settings {
     maxDaysInRow: 6,
     minWeekendShifts: 2,
     weeklyRestHours: 35,
-    wishLevels: { W1: 3, W4b: 3 },
     dayTypeOverrides: {},
     generatorTimeBudgetSec: 20,
   };

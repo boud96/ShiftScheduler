@@ -29,11 +29,6 @@ export interface Person {
   allowance: { DOV: number; MD: number };
 }
 
-/** The warnings whose weight the team lead sets: W1 overtime and W4b a day off before nights. */
-export type WishId = 'W1' | 'W4b';
-/** How much a wish matters: 0 switches it off, 5 is the strongest. */
-export type Level = 0 | 1 | 2 | 3 | 4 | 5;
-
 /** How many people may hold a shift on one day; `max: null` means no upper limit. */
 export interface Range {
   min: number;
@@ -57,7 +52,6 @@ export interface Settings {
   minWeekendShifts: number;
   /** The rest, in hours, that every 7 consecutive days must contain. */
   weeklyRestHours: number;
-  wishLevels: Record<WishId, Level>;
   dayTypeOverrides: Record<ISODate, 'weekday' | 'twelve'>;
   generatorTimeBudgetSec: number;
 }

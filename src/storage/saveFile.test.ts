@@ -60,9 +60,9 @@ describe('what Phase 2 deleted', () => {
     expect(data.people[0].prefs).toEqual({ ratings: { O: 5 }, notes: 'n' });
     expect(Object.keys(data.people[0]).sort()).toEqual(
       ['activeFrom', 'activeTo', 'allowance', 'id', 'name', 'prefs']);
-    expect(data.settings.wishLevels).toEqual({ W1: 3, W4b: 3 });
+    expect(data.settings).not.toHaveProperty('wishLevels');
     expect(serialize(data)).not.toMatch(
-      /"(minRestHours|maxTwelvePerMonth|twelveTarget|fairnessWindowMonths|festiveDays|maxTwelve|maxNights|startingCounts|nights|weekendStyle|afterWeekend|afterNights|W2|W7)"/);
+      /"(minRestHours|maxTwelvePerMonth|twelveTarget|fairnessWindowMonths|festiveDays|maxTwelve|maxNights|startingCounts|nights|weekendStyle|afterWeekend|afterNights|wishLevels|W1|W2|W4b|W7)"/);
   });
 });
 
@@ -430,7 +430,7 @@ describe('parseSaveFile', () => {
       expect(parsedWith((raw) => { raw.settings = {}; }).settings).toEqual(newAppData().settings);
     });
 
-    it('fills in missing settings and missing entries of shifts, coverage and wishLevels', () => {
+    it('fills in missing settings and missing entries of shifts and coverage', () => {
       const defaults = newAppData().settings;
       const parsed = parsedWith((raw) => {
         raw.settings.weeklyRestHours = 30;
@@ -439,39 +439,32 @@ describe('parseSaveFile', () => {
         delete raw.settings.shifts.N12;
         raw.settings.coverage.R2 = { min: 2, max: 3 };
         delete raw.settings.coverage.O;
-        raw.settings.wishLevels.W1 = 5;
-        delete raw.settings.wishLevels.W4b;
       }).settings;
       // What the file has stays.
       expect(parsed.weeklyRestHours).toBe(30);
       expect(parsed.shifts.R1).toEqual({ ...defaults.shifts.R1, hours: 8 });
       expect(parsed.coverage.R2).toEqual({ min: 2, max: 3 });
-      expect(parsed.wishLevels.W1).toBe(5);
       // What it lacks comes from the defaults.
       expect(parsed.generatorTimeBudgetSec).toBe(defaults.generatorTimeBudgetSec);
       expect(parsed.shifts.N12).toEqual(defaults.shifts.N12);
       expect(parsed.coverage.O).toEqual(defaults.coverage.O);
-      expect(parsed.wishLevels.W4b).toBe(defaults.wishLevels.W4b);
       // Nothing else changed.
       expect(parsed).toEqual({
         ...defaults,
         weeklyRestHours: 30,
         shifts: { ...defaults.shifts, R1: { ...defaults.shifts.R1, hours: 8 } },
         coverage: { ...defaults.coverage, R2: { min: 2, max: 3 } },
-        wishLevels: { ...defaults.wishLevels, W1: 5 },
       });
     });
 
-    it('treats shifts, coverage and wishLevels that are not objects as missing', () => {
+    it('treats shifts and coverage that are not objects as missing', () => {
       const defaults = newAppData().settings;
       const parsed = parsedWith((raw) => {
         raw.settings.shifts = 5;
         raw.settings.coverage = null;
-        raw.settings.wishLevels = [1, 2];
       }).settings;
       expect(parsed.shifts).toEqual(defaults.shifts);
       expect(parsed.coverage).toEqual(defaults.coverage);
-      expect(parsed.wishLevels).toEqual(defaults.wishLevels);
     });
 
     it('gives each parse its own settings objects', () => {
@@ -920,7 +913,7 @@ describe('save file version 3', () => {
   it('opens a Phase 1.1 file with pins and every setting Phase 2 deleted, and its next save holds none', () => {
     // phase11: version 2, pinned shifts, the deleted settings and person entries, W2-W10
     const saved = serialize(parseSaveFile(phase11));
-    expect(saved).not.toMatch(/"(pinned|minRestHours|maxTwelvePerMonth|twelveTarget|fairnessWindowMonths|festiveDays|maxTwelve|maxNights|startingCounts|nights|weekendStyle|afterWeekend|afterNights|W2|W3|W4a|W4c|W4d|W5a|W5b|W5c|W5d|W6|W7|W8|W9|W10)"/);
+    expect(saved).not.toMatch(/"(pinned|minRestHours|maxTwelvePerMonth|twelveTarget|fairnessWindowMonths|festiveDays|maxTwelve|maxNights|startingCounts|nights|weekendStyle|afterWeekend|afterNights|wishLevels|W1|W2|W3|W4a|W4c|W4d|W5a|W5b|W5c|W5d|W6|W7|W8|W9|W10)"/);
     expect(parseSaveFile(saved)).toEqual(parseSaveFile(phase11));
     expect(JSON.parse(saved).schemaVersion).toBe(3);
     expect(parseSaveFile(saved).cells).toEqual({

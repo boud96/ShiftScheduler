@@ -3,9 +3,10 @@ import { codeFromName, nameOf } from '../domain/codes';
 import type { CodeInt } from '../domain/codes';
 import { REST_LOOK_BACK_DAYS, buildMonthGrid } from '../domain/context';
 import type { MonthContext } from '../domain/context';
-import { defaultSettings, newAppData, newPerson } from '../domain/defaults';
+import { newAppData, newPerson } from '../domain/defaults';
 import { evaluateMonth } from '../domain/rules/evaluate';
 import type { MonthEval } from '../domain/rules/evaluate';
+import { OVERTIME_PER_HOUR } from '../domain/rules/weights';
 import type { Finding, RuleId } from '../domain/rules/types';
 import type {
   CodeName,
@@ -14,7 +15,6 @@ import type {
   Preferences,
   Settings,
   StoredCell,
-  WishId,
 } from '../domain/types';
 
 /** What to change on a default person (see `newPerson`). */
@@ -109,16 +109,15 @@ export function rowsOf(ctx: MonthContext, month: string[], tail: string[] = []):
 }
 
 /**
- * Wish levels with every wish switched off (level 0): `ctxFor(m, n, { wishLevels: noWishes() })`.
- * The weights of such a context are all 0, so whatever wishes the engine has, a score is the score
- * of the musts and of the warnings with a fixed penalty (M10 and M12, at WARNING) alone. Use it in
- * a test that compares an exact score. Findings of a wish may still be listed, with a penalty of 0,
- * so filter on `severity` when comparing a list of findings.
+ * The score of the musts alone: the sum of the penalties of the findings at the `must` level.
+ * `ev.score` also holds the warnings (W1, W4b, M10, M12 and the M2 rests from 8 h up to 11 h), so
+ * a test that compares the score with only the musts in mind compares this. The findings must have
+ * been listed (see `run`).
  */
-export function noWishes(): Settings['wishLevels'] {
-  const levels = defaultSettings().wishLevels; // a fresh object on every call
-  for (const id of Object.keys(levels) as WishId[]) levels[id] = 0;
-  return levels;
+export function mustScore(ev: MonthEval): number {
+  return ev.findings
+    .filter((f) => f.severity === 'must')
+    .reduce((sum, f) => sum + f.penalty, 0);
 }
 
 /** Evaluates a month with every finding listed. */
@@ -145,15 +144,13 @@ export function brief(
 }
 
 /**
- * How much of a rule there is in an evaluation. For a rule with a weight of its own (W1, W4b): its
- * penalties divided by its weight in `ctx`, so that the number does not depend on its level; one
- * switched off (weight 0) has no units. For every other rule, whose penalty is a fixed tier and no
- * weight, it counts findings, not units: one M1 finding can stand for several missing people (its
- * penalty is GAP times the number missing), so a caller who wants people sums penalty / GAP.
+ * How much of a rule there is in an evaluation. For W1: its penalties divided by
+ * `OVERTIME_PER_HOUR`, the hours above FPD. For every other rule, whose penalty is a fixed tier and
+ * no weight, it counts findings, not units: one M1 finding can stand for several missing people
+ * (its penalty is GAP times the number missing), so a caller who wants people sums penalty / GAP.
  */
-export function units(ev: MonthEval, ctx: MonthContext, id: RuleId): number {
+export function units(ev: MonthEval, id: RuleId): number {
   const found = rules(ev, id);
-  if (id !== 'W1' && id !== 'W4b') return found.length;
-  const weight = ctx.weights[id];
-  return weight === 0 ? 0 : found.reduce((sum, f) => sum + f.penalty, 0) / weight;
+  if (id !== 'W1') return found.length;
+  return found.reduce((sum, f) => sum + f.penalty, 0) / OVERTIME_PER_HOUR;
 }

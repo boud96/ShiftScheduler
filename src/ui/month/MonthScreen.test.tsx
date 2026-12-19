@@ -38,6 +38,7 @@ import {
   put,
   putNote,
   renderMonth,
+  settleHours,
   stored,
   storedNote,
 } from './testkit';
@@ -1562,13 +1563,12 @@ describe('the coverage row', () => {
  */
 function oneMustOneWarning(): AppData {
   const data = calm();
-  data.settings.wishLevels.W4b = 3;
   put(data, '2027-01-04', 'A', 'R1');
   put(data, '2027-01-05', 'A', 'N');
   put(data, '2026-12-31', 'C', 'O');
   put(data, '2027-01-01', 'C', 'R12');
   put(data, '2027-01-02', 'C', 'R12');
-  return data;
+  return settleHours(data); // no overtime lines among the findings
 }
 
 const M2_LINE =
@@ -1621,6 +1621,7 @@ describe('Kontrola', () => {
     const data = oneMustOneWarning();
     put(data, '2027-01-28', 'D', 'N'); // a must late in the month: a night before a request
     put(data, '2027-01-29', 'D', 'x');
+    settleHours(data);
     renderMonth(data);
     const found = lines();
     expect(found).toHaveLength(3);
@@ -1633,6 +1634,7 @@ describe('Kontrola', () => {
     const data = calm();
     put(data, '2027-01-06', 'C', 'O');
     put(data, '2027-01-07', 'C', 'R1');
+    settleHours(data);
     renderMonth(data);
     // The cells are the 6th and the 7th: the line has the 6th.
     expect(lines()).toEqual([
@@ -1654,6 +1656,7 @@ describe('Kontrola', () => {
     put(data, '2027-02-01', 'C', 'x');
     put(data, '2027-01-31', 'D', 'N12');
     put(data, '2027-02-01', 'D', 'R1');
+    settleHours(data);
     renderMonth(data);
     expect(lines()).toEqual([
       'Operátor C · 31. 1.: noční N12 končí ráno 1. 2., kdy je x',
@@ -1670,6 +1673,7 @@ describe('Kontrola', () => {
     data.people[2].activeTo = '2027-01-31'; // C
     put(data, '2027-01-31', 'C', 'N12');
     put(data, '2027-02-01', 'C', 'x');
+    settleHours(data);
     renderMonth(data);
     expect(lines()).toEqual([]);
     expect(checks().getByText('Musí: 0 · Upozornění: 0')).toBeInTheDocument();
@@ -1706,6 +1710,7 @@ describe('Kontrola', () => {
     const data = calm();
     data.settings.coverage.R1 = { min: 0, max: 1 };
     for (const person of ['A', 'B', 'C']) put(data, MONDAY, person, 'R1');
+    settleHours(data);
     renderMonth(data);
     expect(lines()).toEqual(['4. 1.: R1 3×']); // two too many, on the 4th
     expect(checks().getByText('Musí: 1 · Upozornění: 0')).toBeInTheDocument();
@@ -1716,10 +1721,14 @@ describe('Kontrola', () => {
     expect(checks().getByText('Musí: 0 · Upozornění: 0')).toBeInTheDocument();
     await choose('C', '2027-01-06', 'O');
     await choose('C', '2027-01-07', 'R1'); // 8 h of rest, made up by the day off after
-    expect(checks().getByText('Musí: 0 · Upozornění: 1')).toBeInTheDocument();
+    // the R1 is overtime too (W1): the FPD is 0 and a warning cannot be switched off
+    expect(checks().getByText('Musí: 0 · Upozornění: 2')).toBeInTheDocument();
+    expect(lines().filter((line) => !/přesčas/.test(line ?? ''))).toEqual([
+      'Operátor C · 6. 1.: R1 hned po O: zkrácený odpočinek 8 h, vyrovnaný dalším',
+    ]);
     await choose('C', '2027-01-07', 'O20'); // 14 h of rest
-    expect(checks().getByText('Musí: 0 · Upozornění: 0')).toBeInTheDocument();
-    expect(lines()).toEqual([]);
+    expect(lines().filter((line) => !/přesčas/.test(line ?? ''))).toEqual([]);
+    expect(checks().getByText('Musí: 0 · Upozornění: 1')).toBeInTheDocument(); // the overtime
   });
 });
 
@@ -1853,9 +1862,9 @@ describe('the outlines in the grid', () => {
 
   it('are not given for a warning, though the warning names days', () => {
     const data = calm();
-    data.settings.wishLevels.W4b = 3;
     put(data, '2027-01-04', 'A', 'R1'); // a night on the next day, with no day off before it
     put(data, '2027-01-05', 'A', 'N');
+    settleHours(data);
     renderMonth(data);
     expect(lines()).toEqual([W4B_LINE]);
     expect(cell('A', '2027-01-04')).not.toHaveClass('must');
@@ -1899,7 +1908,6 @@ describe('selecting a line of Kontrola', () => {
 
   it('gives the cells of a warning an amber outline too, and not a red one', async () => {
     const data = calm();
-    data.settings.wishLevels.W4b = 3;
     put(data, '2027-01-04', 'A', 'R1');
     put(data, '2027-01-05', 'A', 'N');
     renderMonth(data);

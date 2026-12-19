@@ -1,4 +1,4 @@
-import type { Level, Rating, WishId } from '../domain/types';
+import type { Rating } from '../domain/types';
 
 // The Czech wording of the UI. Each screen that needs labels adds its own here.
 
@@ -231,22 +231,12 @@ export const MONTH_SCREEN = {
   },
 };
 
-/** The Rules screen: its two sections, and the numbers of the first, in the order of the screen. */
+/** The Rules screen: its section, and the numbers of it, in the order of the screen. */
 export const RULES_SCREEN = {
   settings: 'Nastavení',
-  wishes: 'Důležitost přání',
   weeklyRest: 'Týdenní odpočinek (h)',
   maxDaysInRow: 'Max. dní v kuse',
   minWeekendShifts: 'Min. víkendových směn za měsíc',
-};
-
-/**
- * What each wish is called on the Rules screen, in the order of the screen: it lists the wishes in
- * the order of these keys.
- */
-export const WISH_LABELS: Record<WishId, string> = {
-  W1: 'Co nejméně přesčasů',
-  W4b: 'Před nočními volno',
 };
 
 /** An option of a select, and the value that it stands for. */
@@ -266,14 +256,4 @@ export const RATING_CHOICES: readonly Choice<Rating | null>[] = [
   { value: 3, label: 'neutrální' },
   { value: 2, label: 'spíše nepreferuji' },
   { value: 1, label: 'nejméně preferuji' },
-];
-
-/** How much a wish matters, from 0 (off) to 5 (the strongest); 3 is the usual. */
-export const LEVEL_CHOICES: readonly Choice<Level>[] = [
-  { value: 0, label: '0 – vypnuto' },
-  { value: 1, label: '1' },
-  { value: 2, label: '2' },
-  { value: 3, label: '3 – běžně' },
-  { value: 4, label: '4' },
-  { value: 5, label: '5 – hodně' },
 ];

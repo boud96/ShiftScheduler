@@ -1,15 +1,9 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
-import type { Settings, WishId } from '../../domain/types';
-import { ChoiceSelect, NumberField } from '../form';
+import type { Settings } from '../../domain/types';
+import { NumberField } from '../form';
 import { useApp } from '../store';
-import { LEVEL_CHOICES, RULES_SCREEN, WISH_LABELS } from '../text';
-
-/**
- * The wishes in the order of the screen: the order of `WISH_LABELS`. The list is made from the
- * labels, so that a wish which has a label cannot be left off the screen.
- */
-const WISH_IDS = Object.keys(WISH_LABELS) as readonly WishId[];
+import { RULES_SCREEN } from '../text';
 
 /** A group of controls, named for the page's readers by its heading. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -23,8 +17,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * The rules that the team lead can change: the numbers of the musts and of the generator, and how
- * much each wish matters. The checks of the Měsíc tab and the generator read what is chosen here.
+ * The rules that the team lead can change: the numbers of the musts. The checks of the Měsíc tab
+ * and the generator read what is chosen here.
  */
 export function RulesScreen() {
   const { data, dispatch } = useApp();
@@ -60,19 +54,6 @@ export function RulesScreen() {
           value={settings.minWeekendShifts}
           onChange={(minWeekendShifts) => update({ minWeekendShifts })}
         />
-      </Section>
-
-      <Section title={RULES_SCREEN.wishes}>
-        {WISH_IDS.map((id) => (
-          <ChoiceSelect
-            key={id}
-            label={WISH_LABELS[id]}
-            value={settings.wishLevels[id]}
-            choices={LEVEL_CHOICES}
-            // The levels are one entry of the settings, which a patch replaces whole.
-            onChange={(level) => update({ wishLevels: { ...settings.wishLevels, [id]: level } })}
-          />
-        ))}
       </Section>
     </div>
   );

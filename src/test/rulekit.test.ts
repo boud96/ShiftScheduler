@@ -1,10 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { Code } from '../domain/codes';
-import { defaultSettings } from '../domain/defaults';
 import { evaluateMonth } from '../domain/rules/evaluate';
 import type { Finding } from '../domain/rules/types';
-import { BASE_WEIGHTS, HARD, WARNING } from '../domain/rules/weights';
-import { brief, ctxFor, noWishes, rowsOf, rules, run, units } from './rulekit';
+import { HARD, OVERTIME_PER_HOUR, WARNING } from '../domain/rules/weights';
+import { brief, ctxFor, mustScore, rowsOf, rules, run, units } from './rulekit';
 
 /** The non-empty cells of a row as [index, code] pairs. */
 const used = (row: Uint8Array) => Array.from(row).flatMap((v, i) => (v === Code.EMPTY ? [] : [[i, v]]));
@@ -43,11 +42,9 @@ describe('ctxFor', () => {
     expect(() => ctxFor('2027-02', [{ before: 'R3' }])).toThrow('Unknown code "R3"');
   });
   it('lays the settings over the defaults', () => {
-    const wishLevels = { ...defaultSettings().wishLevels, W4b: 5 as const };
-    const c = ctxFor('2027-02', 1, { maxDaysInRow: 5, wishLevels });
+    const c = ctxFor('2027-02', 1, { maxDaysInRow: 5 });
     expect(c.settings.maxDaysInRow).toBe(5);
     expect(c.settings.weeklyRestHours).toBe(35);
-    expect(c.weights.W4b).toBe(BASE_WEIGHTS.W4b * 4);
   });
 });
 
@@ -88,7 +85,7 @@ describe('rowsOf', () => {
   });
 });
 
-describe('run, rules, brief, units and noWishes', () => {
+describe('run, rules, brief, units and mustScore', () => {
   const c = ctxFor('2027-02', 1);
   const wish = (penalty: number): Finding =>
     ({ rule: 'W1', severity: 'warning', person: 0, days: [], message: 'přesčas', penalty });
@@ -126,34 +123,37 @@ describe('run, rules, brief, units and noWishes', () => {
     // however much HARD it is worth
     const ev = run(c, rowsOf(c, ['O R12 R1']));
     expect(rules(ev, 'M2')[0].penalty).toBe(1e9);
-    expect(units(ev, c, 'M2')).toBe(1);
-    expect(units(ev, c, 'M9')).toBe(0);
+    expect(units(ev, 'M2')).toBe(1);
+    expect(units(ev, 'M9')).toBe(0);
   });
   it('units counts the findings of every rule with a fixed penalty, red or a warning', () => {
     // R1 from Mon 1 to Sat 6, one day off, R1 on Mon 8 (M10, a warning); N on Thu 11 and R1 on the
     // morning it ends (W4c, red); a single weekend shift, on Sat 6 (M12, WARNING for the one short)
     const ev = run(c, rowsOf(c, ['R1 R1 R1 R1 R1 R1 - | R1 - - N R1']));
     expect(rules(ev, 'M12')[0].penalty).toBe(WARNING);
-    expect([units(ev, c, 'M10'), units(ev, c, 'W4c'), units(ev, c, 'M12')]).toEqual([1, 1, 1]);
+    expect([units(ev, 'M10'), units(ev, 'W4c'), units(ev, 'M12')]).toEqual([1, 1, 1]);
   });
-  it('units divides the penalties of a wish by its weight', () => {
+  it('units divides the penalties of W1 by the cost of an hour of overtime', () => {
     const ev = { ...run(c, rowsOf(c, [])), findings: [wish(30), wish(15)] };
-    expect(units(ev, c, 'W1')).toBe(45 / BASE_WEIGHTS.W1);
-    expect(units(ev, c, 'W4b')).toBe(0);
-    const strong = ctxFor('2027-02', 1, { wishLevels: { ...defaultSettings().wishLevels, W1: 5 } });
-    expect(units(ev, strong, 'W1')).toBe(45 / (BASE_WEIGHTS.W1 * 4));
+    expect(units(ev, 'W1')).toBe(45 / OVERTIME_PER_HOUR);
+    expect(units(ev, 'W4b')).toBe(0);
   });
-  it('units of a wish that is switched off is 0, not NaN', () => {
-    const off = ctxFor('2027-02', 1, { wishLevels: noWishes() });
-    const ev = { ...run(off, rowsOf(off, [])), findings: [wish(0)] };
-    expect(units(ev, off, 'W1')).toBe(0);
+  it('units counts the findings of W4b, each at WARNING', () => {
+    // R1 on Mon 1, then N on Tue 2: no day off before the nights (W4b)
+    const ev = run(c, rowsOf(c, ['R1 N']));
+    expect(rules(ev, 'W4b')[0].penalty).toBe(WARNING);
+    expect(units(ev, 'W4b')).toBe(1);
   });
-  it('noWishes gives fresh levels with every wish off, so that every weight is 0', () => {
-    const levels = noWishes();
-    expect(Object.keys(levels).sort()).toEqual(Object.keys(defaultSettings().wishLevels).sort());
-    expect(Object.values(levels).every((level) => level === 0)).toBe(true);
-    expect(noWishes()).not.toBe(levels);
-    const off = ctxFor('2027-02', 1, { wishLevels: noWishes() });
-    expect(Object.values(off.weights).every((weight) => weight === 0)).toBe(true);
+  it('mustScore sums the penalties of the red findings and leaves the warnings out', () => {
+    // O -> R12 -> R1 breaks M2 (red); the month also has M6, M12 and the like
+    const ev = run(c, rowsOf(c, ['O R12 R1']));
+    const red = ev.findings.filter((f) => f.severity === 'must');
+    expect(red.length).toBeGreaterThan(0);
+    expect(mustScore(ev)).toBe(red.reduce((sum, f) => sum + f.penalty, 0));
+    expect(ev.findings.some((f) => f.severity === 'warning')).toBe(true);
+    expect(mustScore(ev)).toBeLessThan(ev.score);
+  });
+  it('mustScore of a month with no red finding is 0', () => {
+    expect(mustScore({ ...run(c, rowsOf(c, [])), findings: [wish(30)] })).toBe(0);
   });
 });

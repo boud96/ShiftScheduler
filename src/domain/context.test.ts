@@ -3,7 +3,6 @@ import { newAppData } from './defaults';
 import { buildMonthGrid, applyRows } from './context';
 import { Code } from './codes';
 import { fpdForMonth } from './calendar';
-import { BASE_WEIGHTS, effectiveWeights } from './rules/weights';
 import type { AppData, StoredCell } from './types';
 import { ctxFor, rowsOf } from '../test/rulekit';
 
@@ -58,9 +57,8 @@ describe('rulekit.rowsOf', () => {
 });
 
 describe('buildMonthGrid in detail', () => {
-  it('lays out the context: tail, then month, with weights and one row per person', () => {
+  it('lays out the context: tail, then month, and one row per person', () => {
     const data = newAppData();
-    data.settings.wishLevels.W4b = 5;
     const before = structuredClone(data);
     const g = buildMonthGrid(data, '2027-01');
     const { ctx } = g;
@@ -70,8 +68,7 @@ describe('buildMonthGrid in detail', () => {
       .toEqual(['2026-12-25', '2026-12-31', '2027-01-01', '2027-01-31']);
     expect(ctx.days.map((d) => d.inMonth)).toEqual([...Array(7).fill(false), ...Array(31).fill(true)]);
     expect(ctx.settings).toBe(data.settings);
-    expect(ctx.weights).toEqual(effectiveWeights(data.settings.wishLevels));
-    expect(ctx.weights.W4b).toBe(BASE_WEIGHTS.W4b * 4); // level 5 counts four times
+    expect(ctx).not.toHaveProperty('weights');
     expect(g.personIds).toEqual(data.people.map((p) => p.id));
     expect(ctx.people.map((p) => p.id)).toEqual(g.personIds);
     expect(g.rows).toHaveLength(8);
