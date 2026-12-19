@@ -52,11 +52,14 @@ interface CellTip {
   id: string;
   top: number;
   left: number;
+  /** The cell, and where it was when the window was placed: a scroll that moves it ends the window. */
+  cell: HTMLElement;
+  origin: { bottom: number; left: number };
 }
 
 function tipAt(e: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>, id: string): CellTip {
   const at = e.currentTarget.getBoundingClientRect();
-  return { id, top: at.bottom + 2, left: at.left };
+  return { id, top: at.bottom + 2, left: at.left, cell: e.currentTarget, origin: { bottom: at.bottom, left: at.left } };
 }
 
 /** A corner marker of a cell: a small mark that has a name for the page's readers. */
@@ -163,21 +166,34 @@ export function Grid(props: GridProps) {
   const [pointed, setPointed] = useState<CellTip | null>(null);
   const [focused, setFocused] = useState<CellTip | null>(null);
 
-  // The window is placed once, where its cell was, so a scroll or a resize would leave it over
-  // another cell: it goes, as the menu does (`CellMenu`). The scroll of any box on the page
-  // reaches the window while it is captured, and the grid's own box is one.
+  // The window is placed once, where its cell was, so a scroll that moves the cell would leave it
+  // over another cell: it goes, as the menu does (`CellMenu`). A scroll that leaves the cell where
+  // it was does not matter: a browser reports a scroll a frame late, so the one that a Tab to the
+  // cell made arrives after the window was placed. A resize always ends it. The scroll of any box
+  // on the page reaches the window while it is captured, and the grid's own box is one.
   const tipShown = pointed !== null || focused !== null;
   useEffect(() => {
     if (!tipShown) return;
-    const hide = () => {
+    const moved = (tip: CellTip | null) => {
+      if (tip === null) return null;
+      const at = tip.cell.getBoundingClientRect();
+      const same =
+        Math.abs(at.bottom - tip.origin.bottom) <= 0.5 && Math.abs(at.left - tip.origin.left) <= 0.5;
+      return same ? tip : null;
+    };
+    const scrolled = () => {
+      setPointed(moved);
+      setFocused(moved);
+    };
+    const resized = () => {
       setPointed(null);
       setFocused(null);
     };
-    window.addEventListener('scroll', hide, true);
-    window.addEventListener('resize', hide);
+    window.addEventListener('scroll', scrolled, true);
+    window.addEventListener('resize', resized);
     return () => {
-      window.removeEventListener('scroll', hide, true);
-      window.removeEventListener('resize', hide);
+      window.removeEventListener('scroll', scrolled, true);
+      window.removeEventListener('resize', resized);
     };
   }, [tipShown]);
 
@@ -238,14 +254,16 @@ export function Grid(props: GridProps) {
           // the title's text goes first, so that the person and the day are still told.
           aria-describedby={text === undefined ? undefined : `${titleId} ${tipId}`}
           onClick={() => onCell({ personId, date: day.date })}
-          // Only a cell with a note has a window to show: no other cell sets state, which would
+          // Only a cell with a note has a window to show: no other cell sets a tip, which would
           // draw the whole grid again for each cell that the pointer crosses. The selected cell
           // listens too: it takes the focus back as a menu closes, and that is the moment that
           // its note has just been stored, so the render that shows it has not happened yet.
+          // Leaving and blur are on every cell: a null for a null draws nothing, and a window
+          // that was set for a cell that has since lost its note must still be taken away.
           onMouseEnter={listens ? (e) => setPointed(tipAt(e, tipId)) : undefined}
-          onMouseLeave={listens ? () => setPointed(null) : undefined}
+          onMouseLeave={() => setPointed(null)}
           onFocus={listens ? (e) => setFocused(tipAt(e, tipId)) : undefined}
-          onBlur={listens ? () => setFocused(null) : undefined}
+          onBlur={() => setFocused(null)}
         >
           {code === Code.EMPTY ? null : CODE_NAMES[code]}
           {text !== undefined && marker('note-marker', MONTH_SCREEN.note)}

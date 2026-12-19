@@ -198,22 +198,41 @@ it('drops P and HO and keeps the note when the code becomes an absence', async (
   expect(within(cell('A', MONDAY)).queryByRole('img', { name: 'home office' })).toBeNull();
 });
 
-it.each([
-  ['scrolled', 'scroll'],
-  ['resized', 'resize'],
-])('hides the note window of a cell when the page is %s', async (_, kind) => {
+/** Puts every cell at `top()` in the window: jsdom has no layout, and a scroll is a cell that moved. */
+function cellsAt(top: () => number) {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const y = this.getAttribute('data-testid')?.startsWith('cell-') ? top() : 0;
+    return { top: y, bottom: y + 30, left: 200, right: 234, width: 34, height: 30 } as DOMRect;
+  });
+}
+
+async function withNoteWindow(top: () => number) {
+  cellsAt(top);
   const data = plan(1);
   (data.cells[MONDAY] ??= {}).A = { code: 'R1', note: 'Výměna s B' };
   renderMonth(data);
   await userEvent.hover(cell('A', MONDAY));
   expect(screen.getByRole('tooltip')).toHaveTextContent('Výměna s B');
-  // A scroll of the grid's box does not bubble: the window hears it while it is captured.
-  fireEvent(kind === 'scroll' ? cell('A', MONDAY) : window, new Event(kind));
+}
+
+it('hides the note window of a cell when a scroll moves the cell, and shows it again on pointing', async () => {
+  let top = 100;
+  await withNoteWindow(() => top);
+  // A scroll that leaves the cell where it was (a browser reports one a frame late) changes nothing.
+  fireEvent(cell('A', MONDAY), new Event('scroll'));
+  expect(screen.getByRole('tooltip')).toBeInTheDocument();
+  top = 140; // the grid was scrolled under the window
+  fireEvent(cell('A', MONDAY), new Event('scroll')); // the grid's box does not bubble: captured
   expect(screen.queryByRole('tooltip')).toBeNull();
-  // Pointing at the cell again shows it again.
   await userEvent.unhover(cell('A', MONDAY));
   await userEvent.hover(cell('A', MONDAY));
   expect(screen.getByRole('tooltip')).toHaveTextContent('Výměna s B');
+});
+
+it('hides the note window of a cell when the page is resized', async () => {
+  await withNoteWindow(() => 100);
+  fireEvent(window, new Event('resize'));
+  expect(screen.queryByRole('tooltip')).toBeNull();
 });
 
 // The keyboard paths of the three forms: where the focus goes, Escape, and Tab past the last control.
@@ -243,4 +262,39 @@ it('Home office…: the focus goes to the stored part', async () => {
   await choose('A', MONDAY, 'Home office…');
   expect(button('1. polovina')).toHaveFocus();
   expect(button('1. polovina')).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('takes away the window of a cell that was pointed at while it was selected, once it has a note', async () => {
+  const TUESDAY = '2027-01-05';
+  renderMonth(plan(1));
+  await userEvent.click(cell('A', MONDAY)); // selected: it listens to the pointer
+  await userEvent.keyboard('{Escape}');
+  await userEvent.hover(cell('A', MONDAY));
+  act(() => cell('A', TUESDAY).focus());
+  await userEvent.keyboard('{Enter}'); // the selection moves to the next day
+  await userEvent.keyboard('{Escape}');
+  await userEvent.unhover(cell('A', MONDAY)); // the pointer leaves a cell that no longer listens
+
+  // A note by the keyboard alone (the pointer is not over the cell), then the focus goes away.
+  act(() => cell('A', MONDAY).focus());
+  await userEvent.keyboard('{Enter}');
+  fireEvent.click(item('Poznámka…'));
+  await userEvent.type(screen.getByRole('textbox', { name: 'Poznámka' }), 'Výměna s B');
+  fireEvent.click(button('Uložit poznámku'));
+  expect(stored(MONDAY, 'A')).toEqual({ note: 'Výměna s B' });
+  act(() => cell('A', TUESDAY).focus());
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});
+
+it.each([
+  ['Přesčas…', () => screen.getByLabelText('od', { exact: true })],
+  ['Home office…', () => button('Celá směna')],
+  ['Poznámka…', () => screen.getByRole('textbox', { name: 'Poznámka' })],
+])('%s: closes on Shift+Tab out of its first control, and the cell has the focus', async (name, first) => {
+  renderMonth(withCode('R1'));
+  await choose('A', MONDAY, name);
+  expect(first()).toHaveFocus();
+  await userEvent.tab({ shift: true });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(cell('A', MONDAY)).toHaveFocus();
 });

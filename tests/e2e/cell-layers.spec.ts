@@ -101,3 +101,37 @@ test("the note's window goes when the grid is scrolled from under it", async ({ 
   });
   await expect(page.getByRole('tooltip')).toBeHidden();
 });
+
+test("a Tab that scrolls the grid to a note's cell still shows its window, under the cell", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(fileUrl);
+  await page.getByRole('button', { name: 'Začít nový' }).click();
+  await goToMonth(page, 'Leden 2027');
+  const month = page.getByRole('tabpanel', { name: 'Měsíc', exact: true });
+  const scroller = month.locator('.month-grid-scroll');
+  const cell = month.getByTestId('cell-p1-2027-01-31');
+  const before = month.getByTestId('cell-p1-2027-01-30');
+  await cell.click();
+  await page.getByRole('menuitem', { name: 'Poznámka…' }).click();
+  await page.getByRole('textbox', { name: 'Poznámka' }).fill('Výměna s B');
+  await page.getByRole('button', { name: 'Uložit poznámku' }).click();
+  // Back to the left, with the focus on the day before: the Tab has to scroll to reach the cell.
+  await before.focus();
+  await scroller.evaluate((box) => {
+    box.scrollLeft = 0;
+  });
+  await page.waitForTimeout(100);
+  const from = await scroller.evaluate((box) => box.scrollLeft);
+  await page.keyboard.press('Tab');
+  await expect(cell).toBeFocused();
+  expect(await scroller.evaluate((box) => box.scrollLeft)).toBeGreaterThan(from);
+  await page.waitForTimeout(200); // a browser reports the scroll a frame late
+  const tip = page.getByRole('tooltip');
+  await expect(tip).toHaveText('Výměna s B');
+  const at = (await cell.boundingBox())!;
+  const box = (await tip.boundingBox())!;
+  expect(Math.abs(box.x - at.x)).toBeLessThan(2);
+  expect(Math.abs(box.y - (at.y + at.height))).toBeLessThan(6);
+});

@@ -130,10 +130,10 @@ describe('the palettes of the style sheet', () => {
 });
 
 // The contrast of the colours that the grid is made of, in each palette: WCAG's 4.5:1 for text, and
-// 3:1 for large text (18 px, or 14 px in bold). Every text on the grid is small, 9 px in the
-// corner markers and about 12 px in the cells, so 4.5:1 is what applies. The browser walk of
-// tests/e2e/dark-mode.spec.ts measures the dark theme as the browser draws it; this reads the
-// palettes, so that the light theme is held to the same bar.
+// 3:1 for large text (18 pt, or 14 pt in bold: 24 px, or about 18.7 px). Every text on the grid is
+// small, 8 px in the corner markers and about 12 px in the cells, so 4.5:1 is what applies. The
+// browser walk of tests/e2e/dark-mode.spec.ts measures the dark theme as the browser draws it;
+// this reads the palettes, so that the light theme is held to the same bar.
 
 /** The red, green and blue of `#rrggbb` or `#rgb`. */
 function rgb(hex: string): [number, number, number] {
