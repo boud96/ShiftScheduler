@@ -34,6 +34,29 @@ describe('work', () => {
     ]);
   });
 
+  it('ends the work of a shift with its P, in M2', () => {
+    // O ends at 22:00; a P to 24:00 leaves 6 h before R1 (8 h without it, which a long rest makes up)
+    expect(lines(one({ '2027-02-01': { code: 'O', overtime: P(1320, 1440) } }), 'O R1', 'M2')).toEqual([
+      'R1 hned po O: jen 6 h odpočinku (min. 8 h)',
+    ]);
+    // N ends at 06:00; a P from 06:00 to 10:00 overlaps R2 (08:00): 0 h, where 2 h are left without it
+    expect(lines(one({ '2027-02-01': { code: 'N', overtime: P(360, 600) } }), 'N R2', 'M2')).toEqual([
+      'R2 hned po N: jen 0 h odpočinku (min. 8 h)',
+    ]);
+    // the P before the O of Wed 3 shortens the next rest of R1 to 22 h (24 h without it)
+    expect(lines(one({ '2027-02-03': { code: 'O', overtime: P(720, 840) } }), 'O R1 O', 'M2')).toEqual([
+      'R1 hned po O: zkrácený odpočinek 8 h, vyrovnaný dalším (22 h)',
+    ]);
+  });
+
+  it('ends the work of a shift with its P, in the weekly rest', () => {
+    // O20 until 20:00 on Thu 4; a P to 24:00 leaves 32 h before R2 on Sat 6
+    const strip = 'R1 R1 R1 O20 - R2 R2 R2 R2';
+    expect(lines(one({ '2027-02-04': { code: 'O20', overtime: P(1200, 1440) } }), strip, 'M11')).toEqual([
+      'jen 32 h volna v kuse za 7 dní (min. 35 h)',
+    ]);
+  });
+
   it('counts a P as work in the weekly rest', () => {
     // O20 until 20:00 on Thu 4, R2 from 8:00 on Sat 6: 36 h, the only long rest from Tue 2 to Mon 8
     const strip = 'R1 R1 R1 O20 - R2 R2 R2 R2';
