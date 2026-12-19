@@ -78,8 +78,9 @@ export type HomeOffice = 'whole' | 'first' | 'second';
 /**
  * What is kept for a person on a day: a code, and the layers beside it. A cell may hold a note and
  * no code. `hours` goes only with L: the hours of that whole day at the doctor's, absent for
- * `Settings.absenceHours`. `overtime` and `homeOffice` go only with a shift that they fit, and
- * `note` holds 1 to `NOTE_MAX` characters. `withCode` changes the code and keeps what still fits.
+ * `Settings.absenceHours`. `overtime` goes only with a shift that it does not overlap, and
+ * `homeOffice` only with a shift. `note` holds 1 to `NOTE_MAX` characters. `withCode` changes the
+ * code and keeps what still fits.
  */
 export interface StoredCell {
   code?: CodeName;

@@ -220,7 +220,7 @@ export function applyRows(
       if (fixed[p][i] === 1) return;
       const cell = day[person.id];
       const name = nameOf(rows[p][i] as CodeInt);
-      if ((cell?.code ?? null) === name) return; // an L keeps its hours, a P its place
+      if ((cell?.code ?? null) === name) return; // nothing to change: an L keeps its own hours
       const next = withCode(cell, name, data.settings);
       if (next === undefined) delete day[person.id];
       else day[person.id] = next;

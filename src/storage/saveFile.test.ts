@@ -918,7 +918,7 @@ describe('save file version 3', () => {
   });
 
   it('opens a Phase 1.1 file with pins and every setting Phase 2 deleted, and its next save holds none', () => {
-    // phase11: version 2, pinned shifts, the settings and person entries of Tasks 4 and 6, wishLevels with W2-W10
+    // phase11: version 2, pinned shifts, the deleted settings and person entries, W2-W10
     const saved = serialize(parseSaveFile(phase11));
     expect(saved).not.toMatch(/"(pinned|minRestHours|maxTwelvePerMonth|twelveTarget|fairnessWindowMonths|festiveDays|maxTwelve|maxNights|startingCounts|nights|weekendStyle|afterWeekend|afterNights|W2|W3|W4a|W4c|W4d|W5a|W5b|W5c|W5d|W6|W7|W8|W9|W10)"/);
     expect(parseSaveFile(saved)).toEqual(parseSaveFile(phase11));

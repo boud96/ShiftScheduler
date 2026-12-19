@@ -679,7 +679,7 @@ describe("doctor's notes", () => {
   it('keeps Použít off while every L has no usable time', async () => {
     renderMonth();
     await open();
-    setText('\tL 12-8\tL 8'); // a bare L is a code now, so it is not among them
+    setText('\tL 12-8\tL 8'); // a bare L is the code of a whole day, so it is none of them
     expect(summary()).toHaveTextContent(/^Rozpoznáno: 0 · Ignorováno: 2$/);
     expect(apply()).toBeDisabled();
   });
