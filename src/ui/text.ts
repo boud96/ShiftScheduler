@@ -182,6 +182,15 @@ export const MONTH_SCREEN = {
       second: 'home office, 2. polovina',
     },
   },
+  /** The menu of a day's header, which switches the day's type (new texts). */
+  dayType: {
+    weekday: 'Všední den',
+    twelve: '12h den',
+    calendar: 'Podle kalendáře',
+    /** The mark of a day whose type is not the calendar's, its name, and its word in the title. */
+    marker: '*',
+    switched: 'typ dne změněn',
+  },
   /** The note of a cell, and its red mark. */
   note: {
     marker: '!',

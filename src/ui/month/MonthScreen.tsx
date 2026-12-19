@@ -2,17 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { copyText } from '../../clipboard/copy';
 import { personRowTsv } from '../../clipboard/tsv';
 import type { PastePlan } from '../../clipboard/tsv';
-import { addMonths, fpdForMonth, weekdayCount } from '../../domain/calendar';
+import { addMonths, calendarDayType, fpdForMonth, weekdayCount } from '../../domain/calendar';
 import { nameOf } from '../../domain/codes';
 import { buildMonthGrid } from '../../domain/context';
 import type { MonthGrid } from '../../domain/context';
 import { fmtH } from '../../domain/format';
 import { evaluateMonth } from '../../domain/rules/evaluate';
 import type { MonthEval } from '../../domain/rules/evaluate';
-import type { AppData, MonthKey, Person, PersonId } from '../../domain/types';
+import type { AppData, ISODate, MonthKey, Person, PersonId } from '../../domain/types';
 import { useApp } from '../store';
 import { MONTH_NAMES, MONTH_SCREEN } from '../text';
 import type { MenuChoice } from './CellMenu';
+import type { DayTypeChoice } from './DayMenu';
 import { ChecksPanel, checksOf, marksOf } from './ChecksPanel';
 import type { Check } from './ChecksPanel';
 import { Grid } from './Grid';
@@ -184,6 +185,19 @@ export function MonthScreen({ initialMonth }: MonthScreenProps) {
     dispatch({ type: 'setCode', date, personId, code });
   };
 
+  /**
+   * A day's type is stored only where it is not the calendar's own: `Podle kalendáře`, and the
+   * type that the calendar gives, delete the date from the overrides (ruling R32).
+   */
+  const onDayType = (date: ISODate, choice: DayTypeChoice) => {
+    const { [date]: _was, ...rest } = data.settings.dayTypeOverrides;
+    const overrides =
+      choice === 'calendar' || choice === calendarDayType(date)
+        ? rest
+        : { ...rest, [date]: choice };
+    dispatch({ type: 'updateSettings', patch: { dayTypeOverrides: overrides } });
+  };
+
   const closePaste = () => {
     setPasting(false);
     pasteButton.current?.focus();
@@ -256,6 +270,7 @@ export function MonthScreen({ initialMonth }: MonthScreenProps) {
         onCell={onCell}
         onChoose={onChoose}
         onCloseMenu={closeMenu}
+        onDayType={onDayType}
         onCopyRow={onCopyRow}
       />
       <ChecksPanel

@@ -94,6 +94,12 @@ export function czechHolidays(year: number): Set<ISODate> {
   ]);
 }
 
+/** What the calendar says of a day, with no override: twelve on a Saturday, a Sunday or a holiday. */
+export function calendarDayType(date: ISODate): 'weekday' | 'twelve' {
+  const holiday = czechHolidays(Number(date.slice(0, 4))).has(date);
+  return weekdayOf(date) >= 5 || holiday ? 'twelve' : 'weekday';
+}
+
 function describeDays(dates: ISODate[], inMonth: boolean, settings: Settings): DayInfo[] {
   // The dates all lie in one calendar month, so in one year. Take it from the dates, not from the
   // month asked for: the tail of a January belongs to the previous year.
@@ -101,11 +107,10 @@ function describeDays(dates: ISODate[], inMonth: boolean, settings: Settings): D
   return dates.map((date) => {
     const weekday = weekdayOf(date);
     const holiday = holidays.has(date);
-    const naturalType = weekday >= 5 || holiday ? 'twelve' : 'weekday';
     return {
       date,
       weekday,
-      dayType: settings.dayTypeOverrides[date] ?? naturalType,
+      dayType: settings.dayTypeOverrides[date] ?? calendarDayType(date),
       holiday,
       inMonth,
     };

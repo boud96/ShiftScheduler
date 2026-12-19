@@ -1,9 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type {
-  FocusEvent as ReactFocusEvent,
-  KeyboardEvent as ReactKeyboardEvent,
-  RefObject,
-} from 'react';
+import { useState } from 'react';
+import type { RefObject } from 'react';
 import { CODE_NAMES, Code } from '../../domain/codes';
 import type { CodeInt } from '../../domain/codes';
 import type { DoctorNote, HomeOffice, Overtime, ShiftTime, StoredCell } from '../../domain/types';
@@ -12,6 +8,8 @@ import { DoctorForm } from './DoctorForm';
 import { HomeOfficeForm } from './HomeOfficeForm';
 import { NoteForm } from './NoteForm';
 import { OvertimeForm } from './OvertimeForm';
+import { PopupMenu } from './PopupMenu';
+import type { PopupItem } from './PopupMenu';
 
 /** What an item of the menu asks for. */
 export type MenuChoice =
@@ -41,29 +39,6 @@ const SHIFT_CODES: readonly CodeInt[] = [
 ];
 /** After `Lékař…`: the absences, x and the requests. */
 const OTHER_CODES: readonly CodeInt[] = [Code.NEM, Code.X, Code.OP, Code.DOV, Code.MD];
-
-/** The space between the cell and its menu, and the space kept free at the edge of the window. */
-const GAP = 4;
-const MARGIN = 8;
-
-/**
- * The item that the focus goes to on `key`, from item `at` (-1 if it is on none) of `count`: the
- * arrow keys step and go round, Home and End go to the first and the last. Null for any other key.
- */
-function itemAfter(key: string, at: number, count: number): number | null {
-  switch (key) {
-    case 'ArrowDown':
-      return (at + 1) % count;
-    case 'ArrowUp':
-      return at < 0 ? count - 1 : (at - 1 + count) % count;
-    case 'Home':
-      return 0;
-    case 'End':
-      return count - 1;
-    default:
-      return null;
-  }
-}
 
 interface CellMenuProps {
   /** The button of the cell: a click on it is not one outside the menu, and the focus goes back. */
@@ -96,216 +71,92 @@ interface CellMenuProps {
  */
 export function CellMenu(props: CellMenuProps) {
   const { anchor, label, cell, absenceHours, doctor, shift, onChoose, onClose } = props;
-  const box = useRef<HTMLDivElement>(null);
-  /** Where the cell was when the menu was put beside it. */
-  const placedAt = useRef<{ top: number; left: number } | null>(null);
-  /**
-   * Whether the main button of the mouse is down on the cell, from its press to its release. A
-   * button takes the focus when it is pressed, and for the form that is no move out of it: the
-   * click on the cell is the cell's own, and closes the menu (`onCell`). See `onDialogBlur`. Only
-   * the main button clicks, and a context menu takes the release of a press (the page never sees
-   * it), so no other button is noted, and a context menu clears the press.
-   */
-  const pressingCell = useRef(false);
   /** The form that has taken the place of the list, if any. */
   const [form, setForm] = useState<'doctor' | 'overtime' | 'homeOffice' | 'note' | null>(null);
-
-  /**
-   * Puts the menu beside its cell: below it, or above it when there is no room below, and in the
-   * window at the sides. It measures the menu as it is now, so it is to be called again when the
-   * menu changes its size.
-   */
-  const place = useCallback(() => {
-    const menu = box.current;
-    const cell = anchor.current;
-    if (menu === null || cell === null) return;
-    const at = cell.getBoundingClientRect();
-    placedAt.current = { top: at.top, left: at.left };
-    const size = menu.getBoundingClientRect();
-    const below = at.bottom + GAP;
-    const fits = below + size.height <= window.innerHeight - MARGIN;
-    const top = fits ? below : Math.max(MARGIN, at.top - GAP - size.height);
-    const left = Math.max(MARGIN, Math.min(at.left, window.innerWidth - size.width - MARGIN));
-    menu.style.top = `${top}px`;
-    menu.style.left = `${left}px`;
-  }, [anchor]);
-
-  // Before the page is painted, so that the menu is not seen where it would otherwise be. The form
-  // of the note is not the size of the list, and its message makes it taller: it places itself
-  // again, as it appears and with each change of the message (`DoctorForm`).
-  useLayoutEffect(place, [place]);
-
-  useEffect(() => {
-    box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
-  }, []);
-
-  useEffect(() => {
-    const outside = (e: MouseEvent) => {
-      const target = e.target;
-      if (!(target instanceof Node)) return;
-      if (anchor.current?.contains(target)) {
-        if (e.button === 0) pressingCell.current = true;
-        return;
-      }
-      if (box.current?.contains(target)) return;
-      onClose(false);
-    };
-    const released = () => {
-      pressingCell.current = false;
-    };
-    const escape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      onClose(true);
-    };
-    const resized = () => onClose(false);
-    // A scroll that leaves the cell where it was does not matter: one that began before the menu
-    // opened is reported after it (a browser reports a scroll on its next frame), and the menu's
-    // own scrolling is no reason to close it either.
-    const scrolled = () => {
-      const cell = anchor.current;
-      const origin = placedAt.current;
-      if (cell === null || origin === null) return;
-      const at = cell.getBoundingClientRect();
-      if (Math.abs(at.top - origin.top) > 0.5 || Math.abs(at.left - origin.left) > 0.5) {
-        onClose(false);
-      }
-    };
-    // The scroll of any box on the page reaches the window while it is captured.
-    document.addEventListener('mousedown', outside);
-    document.addEventListener('mouseup', released);
-    document.addEventListener('contextmenu', released);
-    document.addEventListener('keydown', escape);
-    window.addEventListener('resize', resized);
-    window.addEventListener('scroll', scrolled, true);
-    return () => {
-      document.removeEventListener('mousedown', outside);
-      document.removeEventListener('mouseup', released);
-      document.removeEventListener('contextmenu', released);
-      document.removeEventListener('keydown', escape);
-      window.removeEventListener('resize', resized);
-      window.removeEventListener('scroll', scrolled, true);
-    };
-  }, [anchor, onClose]);
 
   const choose = (choice: MenuChoice) => {
     onChoose(choice);
     onClose(true);
   };
 
-  // The focus moving to an element outside the form closes it, and stays where it went. Two moves
-  // do not: one to no element, as when another window is switched to (the form is there when it is
-  // back), and the one that a press of the mouse on the cell makes, for the click that follows is
-  // the cell's own and closes the menu, and a menu closed here would be opened again by it.
-  const onDialogBlur = (e: ReactFocusEvent<HTMLDivElement>) => {
-    const goingTo = e.relatedTarget;
-    if (!(goingTo instanceof Node) || e.currentTarget.contains(goingTo)) return;
-    if (pressingCell.current && anchor.current?.contains(goingTo)) return;
-    onClose(false);
-  };
-
-  if (form !== null) {
-    const leave = () => onClose(true);
-    return (
-      <div ref={box} role="dialog" aria-label={label} className="month-menu" onBlur={onDialogBlur}>
-        {form === 'doctor' && (
-          <DoctorForm
-            cell={cell}
-            note={doctor}
-            absenceHours={absenceHours}
-            onSaveDay={(hours) => choose({ type: 'doctorDay', hours })}
-            onSavePart={(note) => choose({ type: 'doctorPart', note })}
-            onRemove={() => choose({ type: 'doctorRemove' })}
-            onLeave={leave}
-            onResize={place}
-          />
-        )}
-        {form === 'overtime' && shift !== null && (
-          <OvertimeForm
-            shift={shift}
-            overtime={cell?.overtime ?? null}
-            onSave={(overtime) => choose({ type: 'overtime', overtime })}
-            onRemove={() => choose({ type: 'overtime', overtime: null })}
-            onLeave={leave}
-            onResize={place}
-          />
-        )}
-        {form === 'homeOffice' && (
-          <HomeOfficeForm
-            homeOffice={cell?.homeOffice ?? null}
-            onPick={(homeOffice) => choose({ type: 'homeOffice', homeOffice })}
-            onRemove={() => choose({ type: 'homeOffice', homeOffice: null })}
-            onLeave={leave}
-            onResize={place}
-          />
-        )}
-        {form === 'note' && (
-          <NoteForm
-            note={cell?.note ?? null}
-            onSave={(note) => choose({ type: 'note', note })}
-            onRemove={() => choose({ type: 'note', note: null })}
-            onLeave={leave}
-            onResize={place}
-          />
-        )}
-      </div>
-    );
-  }
-
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Tab') {
-      e.preventDefault(); // the menu closes, and the focus is back on the cell to go on from
-      onClose(true);
-      return;
-    }
-    const items = Array.from(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const to = itemAfter(e.key, at, items.length);
-    if (to === null) return;
-    e.preventDefault();
-    items[to].focus();
-  };
-
-  const codeItem = (code: CodeInt) => (
-    <button
-      key={code}
-      type="button"
-      role="menuitem"
-      tabIndex={-1}
-      data-code={CODE_NAMES[code]}
-      onClick={() => choose({ type: 'code', code })}
-    >
-      {CODE_NAMES[code]}
-    </button>
-  );
+  const codeItem = (code: CodeInt): PopupItem => ({
+    label: CODE_NAMES[code],
+    code: CODE_NAMES[code],
+    onPick: () => choose({ type: 'code', code }),
+  });
 
   // No `choose`: these open a form, and the menu stays.
-  const formItem = (to: 'doctor' | 'overtime' | 'homeOffice' | 'note', text: string) => (
-    <button type="button" role="menuitem" tabIndex={-1} onClick={() => setForm(to)}>
-      {text}
-    </button>
-  );
+  const formItem = (to: 'doctor' | 'overtime' | 'homeOffice' | 'note', text: string): PopupItem => ({
+    label: text,
+    onPick: () => setForm(to),
+  });
 
-  const separator = <div role="separator" className="month-menu-separator" />;
+  const items: Array<PopupItem | 'separator'> = [
+    ...SHIFT_CODES.map(codeItem),
+    'separator',
+    formItem('doctor', MONTH_SCREEN.menu.doctor),
+    ...OTHER_CODES.map(codeItem),
+    'separator',
+    ...(shift !== null
+      ? [
+          formItem('overtime', MONTH_SCREEN.menu.overtime),
+          formItem('homeOffice', MONTH_SCREEN.menu.homeOffice),
+        ]
+      : []),
+    formItem('note', MONTH_SCREEN.menu.note),
+    'separator',
+    { label: MONTH_SCREEN.menu.clear, onPick: () => choose({ type: 'clear' }) },
+  ];
+
+  const leave = () => onClose(true);
   return (
-    <div ref={box} role="menu" aria-label={label} className="month-menu" onKeyDown={onKeyDown}>
-      {SHIFT_CODES.map(codeItem)}
-      {separator}
-      {formItem('doctor', MONTH_SCREEN.menu.doctor)}
-      {OTHER_CODES.map(codeItem)}
-      {separator}
-      {shift !== null && formItem('overtime', MONTH_SCREEN.menu.overtime)}
-      {shift !== null && formItem('homeOffice', MONTH_SCREEN.menu.homeOffice)}
-      {formItem('note', MONTH_SCREEN.menu.note)}
-      {separator}
-      <button
-        type="button"
-        role="menuitem"
-        tabIndex={-1}
-        onClick={() => choose({ type: 'clear' })}
-      >
-        {MONTH_SCREEN.menu.clear}
-      </button>
-    </div>
+    <PopupMenu anchor={anchor} label={label} items={items} onClose={onClose}>
+      {form === null
+        ? undefined
+        : (place) => (
+            <>
+              {form === 'doctor' && (
+                <DoctorForm
+                  cell={cell}
+                  note={doctor}
+                  absenceHours={absenceHours}
+                  onSaveDay={(hours) => choose({ type: 'doctorDay', hours })}
+                  onSavePart={(note) => choose({ type: 'doctorPart', note })}
+                  onRemove={() => choose({ type: 'doctorRemove' })}
+                  onLeave={leave}
+                  onResize={place}
+                />
+              )}
+              {form === 'overtime' && shift !== null && (
+                <OvertimeForm
+                  shift={shift}
+                  overtime={cell?.overtime ?? null}
+                  onSave={(overtime) => choose({ type: 'overtime', overtime })}
+                  onRemove={() => choose({ type: 'overtime', overtime: null })}
+                  onLeave={leave}
+                  onResize={place}
+                />
+              )}
+              {form === 'homeOffice' && (
+                <HomeOfficeForm
+                  homeOffice={cell?.homeOffice ?? null}
+                  onPick={(homeOffice) => choose({ type: 'homeOffice', homeOffice })}
+                  onRemove={() => choose({ type: 'homeOffice', homeOffice: null })}
+                  onLeave={leave}
+                  onResize={place}
+                />
+              )}
+              {form === 'note' && (
+                <NoteForm
+                  note={cell?.note ?? null}
+                  onSave={(note) => choose({ type: 'note', note })}
+                  onRemove={() => choose({ type: 'note', note: null })}
+                  onLeave={leave}
+                  onResize={place}
+                />
+              )}
+            </>
+          )}
+    </PopupMenu>
   );
 }

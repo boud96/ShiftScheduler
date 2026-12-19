@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FocusEvent, MouseEvent } from 'react';
+import { calendarDayType } from '../../domain/calendar';
 import type { DayInfo } from '../../domain/calendar';
 import { shiftOf } from '../../domain/cell';
 import { CODE_NAMES, Code } from '../../domain/codes';
@@ -14,6 +15,8 @@ import { FOLD_KEYS, useRemembered } from '../remembered';
 import { MONTH_SCREEN, WEEKDAY_ABBREVIATIONS } from '../text';
 import { CellMenu } from './CellMenu';
 import type { MenuChoice } from './CellMenu';
+import { DayMenu } from './DayMenu';
+import type { DayTypeChoice } from './DayMenu';
 import { cellId } from './ChecksPanel';
 import type { Marks } from './ChecksPanel';
 
@@ -140,6 +143,8 @@ interface GridProps {
   onCell(cell: CellRef): void;
   onChoose(choice: MenuChoice): void;
   onCloseMenu(): void;
+  /** A day's header switched its type. */
+  onDayType(date: ISODate, choice: DayTypeChoice): void;
   /** The button in the name cell of a person was pressed: copy their row. */
   onCopyRow(personId: PersonId): void;
 }
@@ -156,11 +161,19 @@ interface GridProps {
 export function Grid(props: GridProps) {
   const { grid, evaluation, names, cells, doctor, absenceHours, settings } = props;
   const { marks, selected, menuOpen } = props;
-  const { onCell, onChoose, onCloseMenu, onCopyRow } = props;
+  const { onCell, onChoose, onCloseMenu, onDayType, onCopyRow } = props;
   const { ctx } = grid;
   const problems = problemsOf(evaluation.findings);
   /** The button of the cell whose menu is open. */
   const anchor = useRef<HTMLButtonElement>(null);
+
+  /** The day whose header has its menu open, and the button of that header. */
+  const [dayOpen, setDayOpen] = useState<ISODate | null>(null);
+  const dayAnchor = useRef<HTMLButtonElement>(null);
+  const closeDayMenu = (restoreFocus: boolean) => {
+    if (restoreFocus) dayAnchor.current?.focus();
+    setDayOpen(null);
+  };
 
   /** The cell the pointer is over, and the cell that has the focus: the note of either shows. */
   const [pointed, setPointed] = useState<CellTip | null>(null);
@@ -300,6 +313,38 @@ export function Grid(props: GridProps) {
   };
 
   const { totals, copyRow } = MONTH_SCREEN;
+  const dayLabel = (day: DayInfo) => (
+    <>
+      <span className="month-weekday">{WEEKDAY_ABBREVIATIONS[day.weekday]}</span>{' '}
+      <span className="month-daynum">{Number(day.date.slice(8))}</span>
+    </>
+  );
+  /** The header of a day of the month: a button that opens the menu of the day's type. */
+  const renderDayButton = (day: DayInfo) => {
+    const open = dayOpen === day.date;
+    const switched = day.dayType !== calendarDayType(day.date);
+    return (
+      <button
+        type="button"
+        ref={open ? dayAnchor : undefined}
+        data-testid={`day-${day.date}`}
+        title={[shortDate(day.date), switched && MONTH_SCREEN.dayType.switched]
+          .filter(Boolean)
+          .join(' · ')}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="month-day-button"
+        onClick={() => setDayOpen(open ? null : day.date)}
+      >
+        {dayLabel(day)}
+        {switched && (
+          <span role="img" aria-label={MONTH_SCREEN.dayType.switched} className="day-type-marker">
+            {MONTH_SCREEN.dayType.marker}
+          </span>
+        )}
+      </button>
+    );
+  };
   const [countsFolded, setCountsFolded] = useRemembered(FOLD_KEYS.counts);
   return (
     <div className="month-grid-scroll">
@@ -311,11 +356,18 @@ export function Grid(props: GridProps) {
               <th
                 key={day.date}
                 scope="col"
-                title={shortDate(day.date)}
+                title={day.inMonth ? undefined : shortDate(day.date)}
                 className={classes('month-day', ...dayClasses(day))}
               >
-                <span className="month-weekday">{WEEKDAY_ABBREVIATIONS[day.weekday]}</span>{' '}
-                <span className="month-daynum">{Number(day.date.slice(8))}</span>
+                {day.inMonth ? renderDayButton(day) : dayLabel(day)}
+                {dayOpen === day.date && (
+                  <DayMenu
+                    anchor={dayAnchor}
+                    label={shortDate(day.date)}
+                    onChoose={(choice) => onDayType(day.date, choice)}
+                    onClose={closeDayMenu}
+                  />
+                )}
               </th>
             ))}
             <th scope="col" className="month-totals">

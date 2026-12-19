@@ -9,6 +9,7 @@ import {
   addDays,
   monthOf,
   weekdayCount,
+  calendarDayType,
 } from './calendar';
 import { defaultSettings } from './defaults';
 const S = defaultSettings();
@@ -108,5 +109,17 @@ describe('calendar edge cases', () => {
   });
   it('names the month of a date', () => {
     expect(monthOf('2027-01-31')).toBe('2027-01');
+  });
+});
+
+describe('calendarDayType', () => {
+  it('is weekday for a working day, twelve for a weekend or a holiday', () => {
+    expect(calendarDayType('2027-01-04')).toBe('weekday');
+    expect(calendarDayType('2027-01-09')).toBe('twelve');
+    expect(calendarDayType('2027-01-10')).toBe('twelve');
+    expect(calendarDayType('2027-07-05')).toBe('twelve'); // a Monday holiday
+  });
+  it('is what describeDays gives a day with no override', () => {
+    expect(monthDays('2027-07', S).find((d) => d.date === '2027-07-05')?.dayType).toBe('twelve');
   });
 });
