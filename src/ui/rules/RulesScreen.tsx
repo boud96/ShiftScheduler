@@ -64,25 +64,11 @@ export function RulesScreen() {
           onChange={(maxDaysInRow) => update({ maxDaysInRow })}
         />
         <NumberField
-          label={RULES_SCREEN.maxTwelve}
-          min={1}
-          max={10}
-          value={settings.maxTwelvePerMonth}
-          onChange={(maxTwelvePerMonth) => update({ maxTwelvePerMonth })}
-        />
-        <NumberField
           label={RULES_SCREEN.minWeekendShifts}
           min={0}
           max={5}
           value={settings.minWeekendShifts}
           onChange={(minWeekendShifts) => update({ minWeekendShifts })}
-        />
-        <NumberField
-          label={RULES_SCREEN.twelveTarget}
-          min={0}
-          max={10}
-          value={settings.twelveTarget}
-          onChange={(twelveTarget) => update({ twelveTarget })}
         />
       </Section>
 

@@ -10,7 +10,6 @@ export interface DayInfo {
   dayType: 'weekday' | 'twelve';
   /** A Czech public holiday, whatever the day type is set to. */
   holiday: boolean;
-  festive: boolean;
   inMonth: boolean;
 }
 
@@ -108,7 +107,6 @@ function describeDays(dates: ISODate[], inMonth: boolean, settings: Settings): D
       weekday,
       dayType: settings.dayTypeOverrides[date] ?? naturalType,
       holiday,
-      festive: settings.festiveDays.includes(date.slice(5)),
       inMonth,
     };
   });

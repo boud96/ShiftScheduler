@@ -102,12 +102,12 @@ describe('the wishes of a person', () => {
   // are followed too soon by R1 and N (W4c), which is red and no wish.
   const messy =
     'R1 R2 R2 R1 O R12 R12 | - R2 R2 R2 R2 R12 - | R2 N N - R1 - N | N N - N N N -';
-  const ifNeeded = ctxFor('2027-02', [{ prefs: { nights: 'ifNeeded' } }]);
-  const row = rowsOf(ifNeeded, [messy])[0];
+  const messyCtx = ctxFor('2027-02', 1);
+  const row = rowsOf(messyCtx, [messy])[0];
 
   it('fire together (the row used below really does fire all of them)', () => {
     const seen = new Set<string>();
-    evaluatePerson(ifNeeded, 0, row, (f) => seen.add(f.rule));
+    evaluatePerson(messyCtx, 0, row, (f) => seen.add(f.rule));
     for (const id of RHYTHM) expect(seen).toContain(id);
   });
   it('add up: the findings make the score, and the wishes leave the must units alone', () => {
@@ -146,9 +146,9 @@ describe('the wishes of a person', () => {
   });
   it('builds no message text unless a sink is given', () => {
     vi.mocked(fmtH).mockClear();
-    evaluatePerson(ifNeeded, 0, row);
+    evaluatePerson(messyCtx, 0, row);
     expect(fmtH).not.toHaveBeenCalled();
-    evaluatePerson(ifNeeded, 0, row, () => undefined);
+    evaluatePerson(messyCtx, 0, row, () => undefined);
     expect(fmtH).toHaveBeenCalled();
   });
 });

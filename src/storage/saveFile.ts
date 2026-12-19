@@ -1,7 +1,7 @@
 import { CODE_NAMES } from '../domain/codes';
 import { defaultSettings, newPerson } from '../domain/defaults';
 import { isDoctorNote } from '../domain/doctorNote';
-import type { AppData, ISODate, Person, Settings } from '../domain/types';
+import type { AppData, ISODate, Person, Settings, WishId } from '../domain/types';
 
 /** The version of the save file format that this app writes. */
 export const SCHEMA_VERSION = 2;
@@ -124,15 +124,35 @@ function fillIn<T extends object>(defaults: T, given: unknown): T {
   return isObject(given) ? { ...defaults, ...given } : defaults;
 }
 
+/** The entries of `given` without those named in `names`: what Phase 2 deleted, dropped by name. */
+function without(given: Json, names: readonly string[]): Json {
+  return Object.fromEntries(Object.entries(given).filter(([key]) => !names.includes(key)));
+}
+
+/** The settings that Phase 2 deleted: an older file still holds them. */
+const DELETED_SETTINGS = [
+  'maxTwelvePerMonth',
+  'twelveTarget',
+  'fairnessWindowMonths',
+  'festiveDays',
+] as const;
+
+/** The entries of `prefs` that Phase 2 deleted: an older file still holds them. */
+const DELETED_PREFS = ['nights', 'weekendStyle', 'afterWeekend', 'afterNights'] as const;
+
 /** The settings of a file, completed from the defaults where an older file has no such entry. */
 function completeSettings(given: Json): Settings {
   const defaults = defaultSettings();
+  // Only the wishes the app has stay: an older file may hold those of rules that are gone.
+  const wishes = fillIn(defaults.wishLevels, given.wishLevels);
   return {
-    ...fillIn(defaults, given),
+    ...fillIn(defaults, without(given, DELETED_SETTINGS)),
     // A later version may add a shift or a wish, so these are filled in entry by entry.
     shifts: fillIn(defaults.shifts, given.shifts),
     coverage: fillIn(defaults.coverage, given.coverage),
-    wishLevels: fillIn(defaults.wishLevels, given.wishLevels),
+    wishLevels: Object.fromEntries(
+      Object.keys(defaults.wishLevels).map((id) => [id, wishes[id as WishId]]),
+    ) as Settings['wishLevels'],
   };
 }
 
@@ -144,15 +164,9 @@ const dateOrNull = (v: unknown): ISODate | null =>
   typeof v === 'string' && isCalendarDate(v) ? v : null;
 
 /**
- * The limit if it is a whole number from 0 up, else null: the person is then under the general
- * maximum of 12-hour shifts, and has no limit on nights. 0 is a limit, not a missing one.
- */
-const limitOrNull = (v: unknown): number | null => (isWholeNumber(v) && v >= 0 ? v : null);
-
-/**
  * A person of a file, completed from the defaults of `newPerson` entry by entry, as the settings
  * are: an entry the file lacks, or has as anything but what it should be (an object for `prefs`,
- * `allowance`, `startingCounts` and the ratings), is taken from the defaults, and one that it has
+ * `allowance` and the ratings), is taken from the defaults, and one that it has
  * stays. The app builds a month straight from the person, so a person without `prefs` would bring
  * the page down. `activeFrom` and `activeTo` are null unless they are real dates.
  */
@@ -165,14 +179,11 @@ function completePerson(given: Json & { id: string; name: string }): Person {
     activeFrom: dateOrNull(given.activeFrom),
     activeTo: dateOrNull(given.activeTo),
     prefs: {
-      ...fillIn(defaults.prefs, prefs),
+      ...fillIn(defaults.prefs, without(prefs, DELETED_PREFS)),
       // The ratings are an entry of their own, and may hold only some of the shifts.
       ratings: fillIn(defaults.prefs.ratings, prefs.ratings),
     },
-    maxTwelve: limitOrNull(given.maxTwelve),
-    maxNights: limitOrNull(given.maxNights),
     allowance: fillIn(defaults.allowance, given.allowance),
-    startingCounts: fillIn(defaults.startingCounts, given.startingCounts),
   };
 }
 
@@ -185,13 +196,15 @@ function completePerson(given: Json & { id: string; name: string }): Person {
  * makes none, so it comes from a hand edit. A person is completed from the defaults where the file
  * lacks an entry (see `completePerson`), and so are the settings. Anything else is trusted as the
  * app wrote it. Keys the app does not know are dropped at the top level and from a person itself;
- * inside the settings, a person's preferences, allowance and starting counts, the cells, the
+ * inside the settings, a person's preferences and allowance, the cells, the
  * months and the notes they are kept as they are. A file the app wrote always passes.
  *
+ * The settings and the person entries of the rules that Phase 2 deleted are dropped by name, and
+ * `wishLevels` keeps only the wishes the app has.
+ *
  * Version 1, which Phase 1 wrote, is opened too. It differs from version 2 only by what it lacks:
- * the doctor's notes, the limits of a person and three settings. All of them are
- * completed from the defaults (no notes, no limits), and the result is of the current version, so
- * the next save writes version 2.
+ * the doctor's notes and three settings. All of them are completed from the defaults (no notes),
+ * and the result is of the current version, so the next save writes version 2.
  */
 export function parseSaveFile(text: string): AppData {
   let file: unknown;

@@ -22,13 +22,13 @@ describe('ctxFor', () => {
   });
   it('lays each patch over a default person', () => {
     const c = ctxFor('2027-02', [
-      { prefs: { nights: 'never' } },
+      { prefs: { notes: 'Pozn.' } },
       { activeFrom: '2027-02-15', activeTo: '2027-02-21' }, // Mon 15 - Sun 21
       {},
     ]);
-    expect(c.people[0].prefs).toEqual({ ...newPerson('x', 'x').prefs, nights: 'never' });
+    expect(c.people[0].prefs).toEqual({ ...newPerson('x', 'x').prefs, notes: 'Pozn.' });
     expect(c.people[1].fpd).toBe(5 * 7.5);
-    expect(c.people[2].prefs.nights).toBe('normal');
+    expect(c.people[2].prefs.notes).toBe('');
   });
   it('pins the shifts of a patch, and a pinned 12-hour shift on a holiday is claimed', () => {
     // Fri 1 Jan 2027 is a public holiday, Sat 2 Jan is not
@@ -58,7 +58,7 @@ describe('ctxFor', () => {
     const wishLevels = { ...defaultSettings().wishLevels, W4b: 5 as const };
     const c = ctxFor('2027-02', 1, { minRestHours: 10, wishLevels });
     expect(c.settings.minRestHours).toBe(10);
-    expect(c.settings.maxTwelvePerMonth).toBe(3);
+    expect(c.settings.weeklyRestHours).toBe(35);
     expect(c.weights.W4b).toBe(BASE_WEIGHTS.W4b * 4);
   });
 });

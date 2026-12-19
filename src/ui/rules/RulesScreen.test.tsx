@@ -122,16 +122,6 @@ const NUMBERS = [
     invalid: ['3', '8', '5.5', '-1', '5e0', '6.0000000001', '5.9999999999'],
   },
   {
-    label: 'Max. 12h směn za měsíc',
-    key: 'maxTwelvePerMonth',
-    min: 1,
-    max: 10,
-    step: 1,
-    stored: 3,
-    valid: ['1', '5', '10'],
-    invalid: ['0', '11', '2.5', '-1', '1e1', '3.0000000001', '2.9999999999'],
-  },
-  {
     label: 'Min. víkendových směn za měsíc',
     key: 'minWeekendShifts',
     min: 0,
@@ -140,16 +130,6 @@ const NUMBERS = [
     stored: 2,
     valid: ['0', '3', '5'],
     invalid: ['6', '2.5', '-1', '3e0', '2.0000000001', '1.9999999999'],
-  },
-  {
-    label: 'Cíl 12h směn za měsíc',
-    key: 'twelveTarget',
-    min: 0,
-    max: 10,
-    step: 1,
-    stored: 2,
-    valid: ['0', '4', '10'],
-    invalid: ['11', '1.5', '-1', '1e1', '2.0000000001', '1.9999999999'],
   },
 ] as const satisfies ReadonlyArray<{
   label: string;
@@ -231,7 +211,7 @@ describe('the screen', () => {
     expect(screen.getAllByRole('region')).toHaveLength(2);
   });
 
-  it('holds the six numbers, in the order of the screen, in Nastavení', () => {
+  it('holds the four numbers, in the order of the screen, in Nastavení', () => {
     renderRules();
     const section = within(screen.getByRole('region', { name: 'Nastavení' }));
     const boxes = section.getAllByRole('spinbutton');
@@ -258,9 +238,7 @@ describe('the screen', () => {
       minRestHours: 10.5,
       weeklyRestHours: 36.5,
       maxDaysInRow: 5,
-      maxTwelvePerMonth: 4,
       minWeekendShifts: 3,
-      twelveTarget: 1,
     });
     WISHES.forEach(([id], i) => {
       data.settings.wishLevels[id] = (i % 6) as Level;
@@ -269,9 +247,7 @@ describe('the screen', () => {
     expect(number('Odpočinek mezi směnami (h)')).toHaveValue(10.5);
     expect(number('Týdenní odpočinek (h)')).toHaveValue(36.5);
     expect(number('Max. dní v kuse')).toHaveValue(5);
-    expect(number('Max. 12h směn za měsíc')).toHaveValue(4);
     expect(number('Min. víkendových směn za měsíc')).toHaveValue(3);
-    expect(number('Cíl 12h směn za měsíc')).toHaveValue(1);
     WISHES.forEach(([, label], i) => {
       expect(wish(label), label).toHaveDisplayValue(LEVELS[i % 6]);
     });
@@ -280,22 +256,20 @@ describe('the screen', () => {
   it('shows the defaults of a new plan', () => {
     renderRules();
     expect(NUMBERS.map((n) => (number(n.label) as HTMLInputElement).valueAsNumber)).toEqual([
-      12, 35, 6, 3, 2, 2,
+      12, 35, 6, 2,
     ]);
     for (const [, label] of WISHES) expect(wish(label), label).toHaveDisplayValue('3 – běžně');
   });
 
   it('shows the settings of another plan that is opened', async () => {
     renderRules();
-    await userEvent.clear(number('Cíl 12h směn za měsíc')); // a box that waits for a number
+    await userEvent.clear(number('Max. dní v kuse')); // a box that waits for a number
     const other = newAppData();
     Object.assign(other.settings, {
       minRestHours: 9,
       weeklyRestHours: 30,
       maxDaysInRow: 7,
-      maxTwelvePerMonth: 4,
       minWeekendShifts: 0,
-      twelveTarget: 1,
     });
     other.settings.wishLevels.W1 = 5;
     other.settings.wishLevels.W4b = 0;
@@ -305,11 +279,19 @@ describe('the screen', () => {
     expect(number('Odpočinek mezi směnami (h)')).toHaveValue(9);
     expect(number('Týdenní odpočinek (h)')).toHaveValue(30);
     expect(number('Max. dní v kuse')).toHaveValue(7);
-    expect(number('Max. 12h směn za měsíc')).toHaveValue(4);
     expect(number('Min. víkendových směn za měsíc')).toHaveValue(0);
-    expect(number('Cíl 12h směn za měsíc')).toHaveValue(1);
     expect(wish('Co nejméně přesčasů')).toHaveDisplayValue('5 – hodně');
     expect(wish('Před nočními volno')).toHaveDisplayValue('0 – vypnuto');
+  });
+
+  it('has no settings of 12-hour shifts', () => {
+    renderRules();
+    for (const gone of ['Max. 12h směn za měsíc', 'Cíl 12h směn za měsíc']) {
+      expect(screen.queryByText(gone)).toBeNull();
+    }
+    for (const kept of ['Týdenní odpočinek (h)', 'Max. dní v kuse', 'Min. víkendových směn za měsíc']) {
+      expect(screen.getByText(kept)).toBeInTheDocument();
+    }
   });
 
   it('has no box for the time to generate', () => {
@@ -409,19 +391,11 @@ describe('typing a number', () => {
 
   it('does not take a fraction where only whole numbers are', async () => {
     renderRules();
-    const box = number('Cíl 12h směn za měsíc');
-    await enter(box, '2.5');
-    expect(settings().twelveTarget).toBe(2); // the "2" on the way to 2.5
+    const box = number('Max. dní v kuse');
+    await enter(box, '5.5');
+    expect(settings().maxDaysInRow).toBe(5); // the "5" on the way to 5.5
     await userEvent.tab();
-    expect(box).toHaveValue(2);
-  });
-
-  it('takes a target above the maximum: the screen checks nothing across fields', async () => {
-    renderRules();
-    await enter(number('Max. 12h směn za měsíc'), '2');
-    await enter(number('Cíl 12h směn za měsíc'), '6');
-    expect(settings().maxTwelvePerMonth).toBe(2);
-    expect(settings().twelveTarget).toBe(6);
+    expect(box).toHaveValue(5);
   });
 });
 
@@ -533,7 +507,7 @@ describe('the Pravidla tab', () => {
     const panel = within(screen.getByRole('tabpanel', { name: 'Pravidla' }));
     expect(panel.getByRole('region', { name: 'Nastavení' })).toBeVisible();
     expect(panel.getByRole('region', { name: 'Důležitost přání' })).toBeVisible();
-    expect(panel.getAllByRole('spinbutton')).toHaveLength(6);
+    expect(panel.getAllByRole('spinbutton')).toHaveLength(4);
     expect(panel.getAllByRole('combobox')).toHaveLength(2);
     expect(panel.queryByText('Připravuje se…')).toBeNull();
   });

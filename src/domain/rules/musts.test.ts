@@ -466,13 +466,6 @@ describe('M12 in detail', () => {
     const joiner = ctxFor('2027-02', [{ activeFrom: '2027-02-15' }]);
     expect(found(joiner, 'M12').map((f) => f.penalty)).toEqual([2 * WARNING]);
   });
-  it('asks no less of someone whose maximum of 12-hour shifts is below the minimum', () => {
-    // Phase 1.1 lowered the minimum to such a maximum (its R31); that went with M5
-    const capped = ctxFor('2027-02', [{ maxTwelve: 0 }, {}], { maxTwelvePerMonth: 1 });
-    const ev = run(capped, rowsOf(capped, ['', r12(5)]));
-    expect(rules(ev, 'M12').map((f) => [f.person, f.message]))
-      .toEqual([[0, 'víkendových směn: 0 (min. 2)'], [1, 'víkendových směn: 1 (min. 2)']]);
-  });
   it('is judged for each person on their own', () => {
     const two = ctxFor('2027-02', 2);
     expect(found(two, 'M12', r12(5, 6)).map((f) => [f.person, f.penalty]))

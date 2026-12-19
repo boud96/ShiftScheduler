@@ -236,11 +236,11 @@ const KEPT = new Set(['M1', 'M2', 'M4', 'M6', 'M9', 'M10', 'M11', 'M12', 'W1', '
 
 describe('the rules of Phase 2', () => {
   it('lists no rule that Phase 2 deletes, on a month built to break them', () => {
-    // Default settings. A never works nights and leaves the team on 20 February; A's strip has an
+    // Default settings. A leaves the team on 20 February; A's strip has an
     // R12 on a weekday (M8), a shift after the 20th (M3), more 12-hour shifts than
-    // maxTwelvePerMonth (M5) and a single N (S1, W4a, W4d). B and C alternate R1 and O20 (W2, W3)
+    // a month may hold (M5) and a single N (S1, W4a, W4d). B and C alternate R1 and O20 (W2, W3)
     // and share weekends and shifts unevenly.
-    const t = ctxFor('2027-02', [{ prefs: { nights: 'never' }, activeTo: '2027-02-20' }, {}, {}]);
+    const t = ctxFor('2027-02', [{ activeTo: '2027-02-20' }, {}, {}]);
     const a = 'R12 R1 N - - R12 R12 | R12 - - - - R12 R12 | R12 R12 - - - - - | R1 R1 R1';
     const b = 'R1 O20 R1 O20 R1 O20 R1 | O20 R1 O20 R1 O20 R1 O20 | R1 O20 R1 O20 - - - | - - - -';
     const c = 'O20 R1 O20 R1 O20 R1 O20 | R1 O20 R1 O20 R1 O20 R1 | O20 R1 O20 R1 - - - | - - - -';

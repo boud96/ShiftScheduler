@@ -473,23 +473,6 @@ h1 {
   resize: vertical;
 }
 
-/* The hint in an empty box (`obecně 3`, `bez limitu`). The browser's own grey is too faint on a
-   dark box, so dark mode gives it --muted; light mode keeps the browser's own. Twice, for the two
-   ways to dark mode, like the dark palette. */
-@media screen and (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) ::placeholder {
-    color: var(--muted);
-    opacity: 1;
-  }
-}
-
-@media screen {
-  :root[data-theme='dark'] ::placeholder {
-    color: var(--muted);
-    opacity: 1;
-  }
-}
-
 .person-card .person-name {
   flex: 1;
   font-weight: 600;
@@ -504,8 +487,7 @@ h1 {
   min-width: 0;
 }
 
-.form-field-label,
-.form-group legend {
+.form-field-label {
   font-size: 0.85rem;
   color: var(--muted);
 }
@@ -514,30 +496,6 @@ h1 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px 10px;
-}
-
-.form-group {
-  min-width: 0;
-  padding: 0;
-  margin: 0;
-  border: 0;
-}
-
-.form-group legend {
-  padding: 0;
-  margin-bottom: 4px;
-}
-
-.form-check-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
-}
-
-.form-check {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
 }
 
 /* Rules screen */

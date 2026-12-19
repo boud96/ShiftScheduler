@@ -1,43 +1,18 @@
 import { useLayoutEffect, useRef } from 'react';
 import type {
-  FairnessCounts,
   Person,
   Preferences,
   Rating,
   WeekdayShift,
 } from '../../domain/types';
-import { ChoiceSelect, DateField, Field, NumberField, OptionalNumberField } from '../form';
+import { ChoiceSelect, DateField, Field, NumberField } from '../form';
 import { useApp } from '../store';
-import {
-  AFTER_WEEKEND_CHOICES,
-  NIGHTS_CHOICES,
-  RATING_CHOICES,
-  TEAM_SCREEN,
-  WEEKEND_CHOICES,
-} from '../text';
-
-type AfterNightShift = Preferences['afterNights'][number];
+import { RATING_CHOICES, TEAM_SCREEN } from '../text';
 
 /** The shifts that get a rating, in the order of the survey. */
 const RATED_SHIFTS: readonly WeekdayShift[] = ['R1', 'R2', 'O20', 'O', 'N'];
 
-/** The shifts that may come after the day off that follows the last night, in the card's order. */
-const AFTER_NIGHT_SHIFTS: readonly AfterNightShift[] = ['R1', 'R2', 'O', 'O20'];
-
 const ALLOWANCE_KEYS: readonly (keyof Person['allowance'])[] = ['DOV', 'MD'];
-
-const COUNT_KEYS: readonly (keyof FairnessCounts)[] = [
-  'twelve',
-  'nights',
-  'holidayTwelve',
-  'festive',
-];
-
-/** The most that a limit of 12-hour shifts a month takes: as many as the general maximum may be. */
-const MAX_TWELVE_LIMIT = 10;
-
-/** The most that a limit of nights a month takes: a night on every day of the longest month. */
-const MAX_NIGHTS_LIMIT = 31;
 
 interface PersonCardProps {
   person: Person;
@@ -45,21 +20,18 @@ interface PersonCardProps {
   first: boolean;
   /** Whether the person is last in the team, and so cannot move down. */
   last: boolean;
-  /** The general maximum of 12-hour shifts a month, which a person without a limit has. */
-  generalMaxTwelve: number;
   /** Puts the cursor in the name when the card appears: for the person who was just added. */
   autoFocus?: boolean;
 }
 
 /**
  * The card of one person: who they are, when they are in the team, the survey's answers, and the
- * numbers: allowances, limits and the counts they start with.
+ * allowances.
  */
 export function PersonCard({
   person,
   first,
   last,
-  generalMaxTwelve,
   autoFocus = false,
 }: PersonCardProps) {
   const { dispatch } = useApp();
@@ -75,14 +47,6 @@ export function PersonCard({
     else ratings[shift] = rating;
     updatePrefs({ ratings });
   };
-
-  // The list is kept in the order of the card, whatever the order the boxes were ticked in.
-  const setAfterNight = (shift: AfterNightShift, checked: boolean) =>
-    updatePrefs({
-      afterNights: AFTER_NIGHT_SHIFTS.filter((s) =>
-        s === shift ? checked : prefs.afterNights.includes(s),
-      ),
-    });
 
   // The arrow that moved the card keeps the focus, wherever the card goes. At the top or the
   // bottom of the team an arrow says that it cannot move the card with aria-disabled, and not
@@ -171,41 +135,6 @@ export function PersonCard({
         ))}
       </div>
 
-      <ChoiceSelect
-        label={TEAM_SCREEN.nights}
-        value={prefs.nights}
-        choices={NIGHTS_CHOICES}
-        onChange={(nights) => updatePrefs({ nights })}
-      />
-      <ChoiceSelect
-        label={TEAM_SCREEN.weekends}
-        value={prefs.weekendStyle}
-        choices={WEEKEND_CHOICES}
-        onChange={(weekendStyle) => updatePrefs({ weekendStyle })}
-      />
-      <ChoiceSelect
-        label={TEAM_SCREEN.afterWeekend}
-        value={prefs.afterWeekend}
-        choices={AFTER_WEEKEND_CHOICES}
-        onChange={(afterWeekend) => updatePrefs({ afterWeekend })}
-      />
-
-      <fieldset className="form-group">
-        <legend>{TEAM_SCREEN.afterNights}</legend>
-        <div className="form-check-row">
-          {AFTER_NIGHT_SHIFTS.map((shift) => (
-            <label key={shift} className="form-check">
-              <input
-                type="checkbox"
-                checked={prefs.afterNights.includes(shift)}
-                onChange={(e) => setAfterNight(shift, e.target.checked)}
-              />
-              <span>{shift}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
       <Field label={TEAM_SCREEN.notes}>
         {(id) => (
           <textarea
@@ -228,40 +157,6 @@ export function PersonCard({
         ))}
       </div>
 
-      <div className="form-field-grid">
-        <OptionalNumberField
-          label={TEAM_SCREEN.maxTwelve}
-          min={0}
-          max={MAX_TWELVE_LIMIT}
-          placeholder={TEAM_SCREEN.maxTwelveGeneral(generalMaxTwelve)}
-          value={person.maxTwelve}
-          onChange={(maxTwelve) => update({ maxTwelve })}
-        />
-        <OptionalNumberField
-          label={TEAM_SCREEN.maxNights}
-          min={0}
-          max={MAX_NIGHTS_LIMIT}
-          placeholder={TEAM_SCREEN.maxNightsNone}
-          value={person.maxNights}
-          onChange={(maxNights) => update({ maxNights })}
-        />
-      </div>
-
-      <fieldset className="form-group">
-        <legend>{TEAM_SCREEN.startingCounts}</legend>
-        <div className="form-field-grid">
-          {COUNT_KEYS.map((key) => (
-            <NumberField
-              key={key}
-              label={TEAM_SCREEN.counts[key]}
-              value={person.startingCounts[key]}
-              onChange={(count) =>
-                update({ startingCounts: { ...person.startingCounts, [key]: count } })
-              }
-            />
-          ))}
-        </div>
-      </fieldset>
     </article>
   );
 }

@@ -1,11 +1,4 @@
-import type {
-  AfterWeekend,
-  Level,
-  NightsPref,
-  Rating,
-  WeekendStyle,
-  WishId,
-} from '../domain/types';
+import type { Level, Rating, WishId } from '../domain/types';
 
 // The Czech wording of the UI. Each screen that needs labels adds its own here.
 
@@ -100,32 +93,9 @@ export const TEAM_SCREEN = {
     `Odebrat ${name} z týmu? Smažou se i všechny směny, žádosti a návštěvy lékaře této osoby.`,
   activeFrom: 'V týmu od',
   activeTo: 'V týmu do',
-  nights: 'Noční',
-  weekends: 'Víkendy',
-  afterWeekend: 'Po víkendu',
-  afterNights: 'Po posledním nočním (po 1 dni volna) může přijít',
   notes: 'Poznámka',
   /** The yearly days of each absence. */
   allowance: { DOV: 'Dovolená / rok', MD: 'MyDay / rok' },
-  /** The limits of a person (spec 3.6). Each may be left empty. */
-  maxTwelve: 'Max. 12h směn za měsíc',
-  /** In the empty box of the 12h limit: the general maximum, as the Rules screen has it. */
-  maxTwelveGeneral: (general: number): string => `obecně ${general}`,
-  maxNights: 'Max. nočních za měsíc',
-  /** In the empty box of the nights limit. */
-  maxNightsNone: 'bez limitu',
-  /**
-   * The counts before the first planned month, i.e. the first month with a record in the file: the
-   * months after it count on from these (spec 3.7).
-   */
-  startingCounts: 'Počáteční počty (před prvním naplánovaným měsícem)',
-  /** The counts a person starts with, by what is counted. */
-  counts: {
-    twelve: '12h směny',
-    nights: 'Noční směny',
-    holidayTwelve: 'Svátky',
-    festive: 'Vánoce',
-  },
 };
 
 /** The Month screen: the head, the grid, the menu of a cell and the list of checks. */
@@ -203,9 +173,7 @@ export const RULES_SCREEN = {
   minRest: 'Odpočinek mezi směnami (h)',
   weeklyRest: 'Týdenní odpočinek (h)',
   maxDaysInRow: 'Max. dní v kuse',
-  maxTwelve: 'Max. 12h směn za měsíc',
   minWeekendShifts: 'Min. víkendových směn za měsíc',
-  twelveTarget: 'Cíl 12h směn za měsíc',
 };
 
 /**
@@ -234,28 +202,6 @@ export const RATING_CHOICES: readonly Choice<Rating | null>[] = [
   { value: 3, label: 'neutrální' },
   { value: 2, label: 'spíše nepreferuji' },
   { value: 1, label: 'nejméně preferuji' },
-];
-
-export const NIGHTS_CHOICES: readonly Choice<NightsPref>[] = [
-  { value: 'never', label: 'Noční směny nechci / preferuji jejich neplánování.' },
-  {
-    value: 'ifNeeded',
-    label: 'Noční směny spíše nechci, ale v případě potřeby je mohu sloužit.',
-  },
-  { value: 'normal', label: 'Noční směny mi nevadí a mohu je standardně sloužit.' },
-  { value: 'extra', label: 'Rád budu brát noční směny i za mé kolegy, pokud je to možné.' },
-];
-
-export const WEEKEND_CHOICES: readonly Choice<WeekendStyle>[] = [
-  { value: 'whole', label: 'Jeden celý víkend (so + ne) v měsíci' },
-  { value: 'single', label: 'Jednotlivé dny ve více víkendech' },
-  { value: 'any', label: 'Je mi to jedno' },
-];
-
-export const AFTER_WEEKEND_CHOICES: readonly Choice<AfterWeekend>[] = [
-  { value: 'want', label: 'Chci po víkendu volné dny' },
-  { value: 'noAutomatic', label: 'Nerozdávat automaticky volné dny po víkendu' },
-  { value: 'any', label: 'Je mi to jedno' },
 ];
 
 /** How much a wish matters, from 0 (off) to 5 (the strongest); 3 is the usual. */

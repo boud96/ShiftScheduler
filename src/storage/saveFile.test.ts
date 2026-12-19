@@ -27,6 +27,43 @@ describe('save file', () => {
   });
 });
 
+describe('what Phase 2 deleted', () => {
+  /** A version 2 file with every setting and person entry of the deleted rules, and wishes W2, W7. */
+  const olderFile = (): string => {
+    const raw: Record<string, any> = JSON.parse(serialize(newAppData()));
+    Object.assign(raw.settings, {
+      maxTwelvePerMonth: 3,
+      twelveTarget: 2,
+      fairnessWindowMonths: 6,
+      festiveDays: ['12-24'],
+      wishLevels: { W1: 3, W2: 4, W4b: 3, W7: 5 },
+    });
+    Object.assign(raw.people[0], {
+      maxTwelve: 2,
+      maxNights: 4,
+      startingCounts: { twelve: 1, nights: 1, holidayTwelve: 1, festive: 1 },
+      prefs: {
+        ratings: { O: 5 },
+        notes: 'n',
+        nights: 'never',
+        weekendStyle: 'single',
+        afterWeekend: 'want',
+        afterNights: ['R1'],
+      },
+    });
+    return JSON.stringify(raw);
+  };
+  it('drops what Phase 2 deleted from the settings and the people, as an older file is read', () => {
+    const data = parseSaveFile(olderFile());
+    expect(data.people[0].prefs).toEqual({ ratings: { O: 5 }, notes: 'n' });
+    expect(Object.keys(data.people[0]).sort()).toEqual(
+      ['activeFrom', 'activeTo', 'allowance', 'id', 'name', 'prefs']);
+    expect(data.settings.wishLevels).toEqual({ W1: 3, W4b: 3 });
+    expect(serialize(data)).not.toMatch(
+      /"(maxTwelvePerMonth|twelveTarget|fairnessWindowMonths|festiveDays|maxTwelve|maxNights|startingCounts|nights|weekendStyle|afterWeekend|afterNights|W2|W7)"/);
+  });
+});
+
 // Beyond the brief: what parseSaveFile checks (ruling R27), in the order it checks it.
 
 const NOT_A_PLAN = 'Tohle není soubor s plánem směn.';
@@ -49,18 +86,13 @@ function samplePlan(): AppData {
 
 /**
  * The sample plan with what version 2 added: doctor's notes (one beside a shift, one on a day of
- * its own, the shortest and the longest possible) and a personal limit on three people. A limit
- * of 0 is a limit: no nights, or no 12-hour shifts, at all.
+ * its own, the shortest and the longest possible).
  */
 function planWithDoctor(): AppData {
   const d = samplePlan();
   d.doctor['2027-01-04'] = { p1: { from: 480, to: 720 }, p2: { from: 1439, to: 1440 } };
   d.doctor['2027-01-19'] = { p3: { from: 0, to: 1440 } };
   d.doctor['2027-02-10'] = { p1: { from: 0, to: 1 } };
-  d.people[0].maxTwelve = 2;
-  d.people[0].maxNights = 0;
-  d.people[1].maxTwelve = 0;
-  d.people[2].maxNights = 4;
   return d;
 }
 
@@ -227,16 +259,9 @@ describe('parseSaveFile', () => {
         activeTo: '2027-12-31',
         prefs: {
           ratings: { R1: 5, O20: 1, N: 3 },
-          nights: 'never',
-          weekendStyle: 'single',
-          afterWeekend: 'want',
-          afterNights: ['R1', 'O'],
           notes: 'Chce volné pondělky.',
         },
-        maxTwelve: 2,
-        maxNights: 4,
         allowance: { DOV: 20, MD: 3 },
-        startingCounts: { twelve: 2, nights: 4, holidayTwelve: 1, festive: 3 },
       };
     }
 
@@ -251,7 +276,7 @@ describe('parseSaveFile', () => {
     });
 
     it.each([
-      'prefs', 'allowance', 'startingCounts', 'activeFrom', 'activeTo', 'maxTwelve', 'maxNights',
+      'prefs', 'allowance', 'activeFrom', 'activeTo',
     ])('gets the default %s when the file has none', (entry) => {
       const parsed = peopleWith((raw) => { delete first(raw)[entry]; });
       expect(parsed[0]).toEqual(parsedWith(() => undefined).people[0]); // the others as they were
@@ -260,19 +285,19 @@ describe('parseSaveFile', () => {
 
     it.each([
       ['null', null], ['a number', 7], ['a string', 'normal'], ['an array', []], ['true', true],
-    ])('takes prefs, allowance and startingCounts that are %s for missing', (_what, value) => {
+    ])('takes prefs and allowance that are %s for missing', (_what, value) => {
       const parsed = peopleWith((raw) => {
-        for (const entry of ['prefs', 'allowance', 'startingCounts']) first(raw)[entry] = value;
+        for (const entry of ['prefs', 'allowance']) first(raw)[entry] = value;
       });
       expect(parsed[0]).toEqual(defaults());
     });
 
     describe('prefs', () => {
       it('are completed entry by entry', () => {
-        const parsed = peopleWith((raw) => { first(raw).prefs = { nights: 'never', notes: 'Pozn.' }; });
-        expect(parsed[0].prefs).toEqual({ ...defaults().prefs, nights: 'never', notes: 'Pozn.' });
+        const parsed = peopleWith((raw) => { first(raw).prefs = { notes: 'Pozn.' }; });
+        expect(parsed[0].prefs).toEqual({ ...defaults().prefs, notes: 'Pozn.' });
       });
-      it.each(['ratings', 'nights', 'weekendStyle', 'afterWeekend', 'afterNights', 'notes'])(
+      it.each(['ratings', 'notes'])(
         'get the default %s when the file lacks it', (entry) => {
           const given = filledIn().prefs;
           delete (given as unknown as Raw)[entry];
@@ -293,14 +318,12 @@ describe('parseSaveFile', () => {
       });
     });
 
-    describe('allowance and startingCounts', () => {
+    describe('allowance', () => {
       it('are completed entry by entry', () => {
         const parsed = peopleWith((raw) => {
           first(raw).allowance = { DOV: 12 };
-          first(raw).startingCounts = { nights: 6, festive: 2 };
         });
         expect(parsed[0].allowance).toEqual({ DOV: 12, MD: 5 });
-        expect(parsed[0].startingCounts).toEqual({ twelve: 0, nights: 6, holidayTwelve: 0, festive: 2 });
       });
     });
 
@@ -344,8 +367,7 @@ describe('parseSaveFile', () => {
     it('drops an entry that the app does not know', () => {
       const parsed = peopleWith((raw) => { first(raw).futureThing = { a: 1 }; });
       expect(Object.keys(parsed[0]).sort()).toEqual([
-        'activeFrom', 'activeTo', 'allowance', 'id', 'maxNights', 'maxTwelve', 'name', 'prefs',
-        'startingCounts',
+        'activeFrom', 'activeTo', 'allowance', 'id', 'name', 'prefs',
       ]);
     });
 
@@ -353,9 +375,7 @@ describe('parseSaveFile', () => {
       const text = fileWith((raw) => { raw.people = [{ id: 'p1', name: 'Operátor 1' }]; });
       const a = parseSaveFile(text);
       a.people[0].prefs.ratings.R1 = 5;
-      a.people[0].prefs.afterNights.push('R1');
       a.people[0].allowance.DOV = 1;
-      a.people[0].startingCounts.twelve = 9;
       expect(parseSaveFile(text).people[0]).toEqual(defaults());
       expect(newPerson('p1', 'Operátor 1')).toEqual(defaults());
     });
@@ -391,8 +411,7 @@ describe('parseSaveFile', () => {
       const defaults = newAppData().settings;
       const parsed = parsedWith((raw) => {
         raw.settings.minRestHours = 10;
-        delete raw.settings.festiveDays;
-        delete raw.settings.twelveTarget;
+        delete raw.settings.generatorTimeBudgetSec;
         raw.settings.shifts.R1.hours = 8;
         delete raw.settings.shifts.N12;
         raw.settings.coverage.R2 = { min: 2, max: 3 };
@@ -406,8 +425,7 @@ describe('parseSaveFile', () => {
       expect(parsed.coverage.R2).toEqual({ min: 2, max: 3 });
       expect(parsed.wishLevels.W1).toBe(5);
       // What it lacks comes from the defaults.
-      expect(parsed.festiveDays).toEqual(defaults.festiveDays);
-      expect(parsed.twelveTarget).toBe(defaults.twelveTarget);
+      expect(parsed.generatorTimeBudgetSec).toBe(defaults.generatorTimeBudgetSec);
       expect(parsed.shifts.N12).toEqual(defaults.shifts.N12);
       expect(parsed.coverage.O).toEqual(defaults.coverage.O);
       expect(parsed.wishLevels.W4b).toBe(defaults.wishLevels.W4b);
@@ -436,7 +454,7 @@ describe('parseSaveFile', () => {
     it('gives each parse its own settings objects', () => {
       const a = parsedWith((raw) => { raw.settings = {}; });
       a.settings.shifts.R1.hours = 99;
-      a.settings.festiveDays.push('05-01');
+      a.settings.dayTypeOverrides['2027-01-04'] = 'twelve';
       const b = parsedWith((raw) => { raw.settings = {}; });
       expect(b.settings).toEqual(newAppData().settings);
     });
@@ -575,18 +593,13 @@ describe('parseSaveFile', () => {
   });
 });
 
-// Version 2 (Phase 1.1) adds doctor's notes, a personal limit of 12-hour shifts and of nights per
-// person, and three settings. A file that Phase 1 wrote (version 1) must still open, with all of
-// it at the defaults.
+// Version 2 (Phase 1.1) adds doctor's notes and three settings. A file that Phase 1 wrote
+// (version 1) must still open, with all of it at the defaults.
 describe('save file version 2', () => {
   /** Turns the raw JSON of a version 2 file into what Phase 1 wrote: version 1, none of the new. */
   function asPhase1(raw: Raw): void {
     raw.schemaVersion = 1;
     delete raw.doctor;
-    for (const person of raw.people) {
-      delete person.maxTwelve;
-      delete person.maxNights;
-    }
     for (const key of ['maxDaysInRow', 'minWeekendShifts', 'weeklyRestHours']) {
       delete raw.settings[key];
     }
@@ -601,8 +614,6 @@ describe('save file version 2', () => {
     const file: Raw = JSON.parse(text);
     expect(file.schemaVersion).toBe(1);
     expect(file).not.toHaveProperty('doctor');
-    expect(file.people[0]).not.toHaveProperty('maxTwelve');
-    expect(file.people[0]).not.toHaveProperty('maxNights');
     expect(file.settings).not.toHaveProperty('maxDaysInRow');
     expect(file.settings).not.toHaveProperty('minWeekendShifts');
     expect(file.settings).not.toHaveProperty('weeklyRestHours');
@@ -611,10 +622,6 @@ describe('save file version 2', () => {
     expect(parsed.schemaVersion).toBe(2);
     expect(parsed.doctor).toEqual({});
     expect(parsed.people).toHaveLength(8);
-    for (const person of parsed.people) {
-      expect(person.maxTwelve).toBeNull();
-      expect(person.maxNights).toBeNull();
-    }
     expect(parsed.settings.maxDaysInRow).toBe(6);
     expect(parsed.settings.minWeekendShifts).toBe(2);
     expect(parsed.settings.weeklyRestHours).toBe(35);
@@ -742,53 +749,6 @@ describe('save file version 2', () => {
         '2027-01-05': {},
         '2027-01-07': { p2: { from: 60, to: 120 } },
       });
-    });
-  });
-
-  describe('person limits', () => {
-    /** The people of a file whose first person has `value` for both limits, the second 3 and 0. */
-    function limitsWith(value: unknown): Person[] {
-      return parsedWith((raw) => {
-        raw.people[0].maxTwelve = value;
-        raw.people[0].maxNights = value;
-        raw.people[1].maxTwelve = 3;
-        raw.people[1].maxNights = 0;
-      }).people;
-    }
-
-    it.each([
-      ['text', 'x'],
-      ['a number as text', '3'],
-      ['true', true],
-      ['an array', [3]],
-      ['an object', { max: 3 }],
-    ])('takes a wrong-typed person limit as null: %s', (_what, value) => {
-      const [first, second] = limitsWith(value);
-      expect(first.maxTwelve).toBeNull();
-      expect(first.maxNights).toBeNull();
-      expect(first).toEqual(newPerson('p1', 'Operátor 1')); // the rest of the person is as it was
-      expect([second.maxTwelve, second.maxNights]).toEqual([3, 0]); // the next one is not hit
-    });
-
-    it.each([
-      ['negative', -1],
-      ['not a whole number', 2.5],
-    ])('takes a limit that is %s as null', (_what, value) => {
-      const [first] = limitsWith(value);
-      expect([first.maxTwelve, first.maxNights]).toEqual([null, null]);
-    });
-
-    it('keeps a limit of 0: no nights, or no 12-hour shifts, at all', () => {
-      const [first] = limitsWith(0);
-      expect([first.maxTwelve, first.maxNights]).toEqual([0, 0]);
-    });
-
-    it('takes a limit that the file lacks as null, and keeps the other limit of the person', () => {
-      const [first] = parsedWith(
-        (raw) => { delete raw.people[0].maxTwelve; },
-        planWithDoctor(),
-      ).people;
-      expect([first.maxTwelve, first.maxNights]).toEqual([null, 0]); // it was [2, 0]
     });
   });
 });

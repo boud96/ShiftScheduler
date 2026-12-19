@@ -44,8 +44,7 @@ describe('calendar', () => {
     expect(m[0].weekday).toBe(0);
     expect(m[27].weekday).toBe(6);
   });
-  it('marks festive days and applies day-type overrides', () => {
-    expect(monthDays('2027-12', S).filter((x) => x.festive).map((x) => x.date.slice(8))).toEqual(['24','25','26','31']);
+  it('applies day-type overrides', () => {
     expect(monthDays('2027-02', { ...S, dayTypeOverrides: { '2027-02-03': 'twelve' } })[2].dayType).toBe('twelve');
   });
   it('adds months across years', () => { expect(addMonths('2026-12', 1)).toBe('2027-01'); });
@@ -66,15 +65,15 @@ describe('calendar edge cases', () => {
   });
   it('describes tail days across the year boundary with their own holiday and day type', () => {
     const rows = tailDays('2027-01', S).map((x) =>
-      [x.date.slice(8), x.weekday, x.dayType, x.holiday, x.festive]);
+      [x.date.slice(8), x.weekday, x.dayType, x.holiday]);
     expect(rows).toEqual([
-      ['25', 4, 'twelve', true, true],
-      ['26', 5, 'twelve', true, true],
-      ['27', 6, 'twelve', false, false],
-      ['28', 0, 'weekday', false, false],
-      ['29', 1, 'weekday', false, false],
-      ['30', 2, 'weekday', false, false],
-      ['31', 3, 'weekday', false, true],
+      ['25', 4, 'twelve', true],
+      ['26', 5, 'twelve', true],
+      ['27', 6, 'twelve', false],
+      ['28', 0, 'weekday', false],
+      ['29', 1, 'weekday', false],
+      ['30', 2, 'weekday', false],
+      ['31', 3, 'weekday', false],
     ]);
   });
   it('flags every day of the month as inMonth', () => {

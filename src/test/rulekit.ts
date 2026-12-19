@@ -9,7 +9,6 @@ import type { MonthEval } from '../domain/rules/evaluate';
 import type { Finding, RuleId } from '../domain/rules/types';
 import type {
   CodeName,
-  FairnessCounts,
   ISODate,
   MonthKey,
   Preferences,
@@ -22,11 +21,6 @@ export interface PersonPatch {
   prefs?: Partial<Preferences>;
   activeFrom?: ISODate | null;
   activeTo?: ISODate | null;
-  startingCounts?: Partial<FairnessCounts>;
-  /** The person's own maximum of 12-hour shifts a month; absent or null is the general maximum. */
-  maxTwelve?: number | null;
-  /** The person's own maximum of nights a month; absent or null means no limit. */
-  maxNights?: number | null;
   /**
    * Shifts stored and pinned for the person, by date. A pinned R12 or N12 on a public holiday is a
    * claimed holiday shift (`EnginePerson.claimed`). They are no cells of the rows: write the same
@@ -61,9 +55,6 @@ export function ctxFor(
     person.prefs = { ...person.prefs, ...patch.prefs };
     person.activeFrom = patch.activeFrom ?? null;
     person.activeTo = patch.activeTo ?? null;
-    person.startingCounts = { ...person.startingCounts, ...patch.startingCounts };
-    person.maxTwelve = patch.maxTwelve ?? null;
-    person.maxNights = patch.maxNights ?? null;
     for (const [date, code] of Object.entries(patch.pinned ?? {})) {
       (data.cells[date] ??= {})[person.id] = { code, pinned: true };
     }

@@ -28,12 +28,8 @@ export function defaultSettings(): Settings {
     maxDaysInRow: 6,
     minWeekendShifts: 2,
     weeklyRestHours: 35,
-    maxTwelvePerMonth: 3,
-    twelveTarget: 2,
     wishLevels: { W1: 3, W4b: 3 },
     dayTypeOverrides: {},
-    fairnessWindowMonths: 6,
-    festiveDays: ['12-24', '12-25', '12-26', '12-31', '01-01'],
     generatorTimeBudgetSec: 20,
   };
 }
@@ -44,18 +40,8 @@ export function newPerson(id: PersonId, name: string): Person {
     name,
     activeFrom: null,
     activeTo: null,
-    prefs: {
-      ratings: {},
-      nights: 'normal',
-      weekendStyle: 'whole',
-      afterWeekend: 'any',
-      afterNights: [],
-      notes: '',
-    },
-    maxTwelve: null,
-    maxNights: null,
+    prefs: { ratings: {}, notes: '' },
     allowance: { DOV: 25, MD: 5 },
-    startingCounts: { twelve: 0, nights: 0, holidayTwelve: 0, festive: 0 },
   };
 }
 

@@ -35,8 +35,6 @@ describe('defaultSettings', () => {
     expect(s.absenceHours).toBe(7.5);
     expect(s.fpdHoursPerWeekday).toBe(7.5);
     expect(s.minRestHours).toBe(12);
-    expect(s.maxTwelvePerMonth).toBe(3);
-    expect(s.twelveTarget).toBe(2);
   });
   it('has the limits of the newer rules: 6 days in a row, 2 weekend shifts, 35 h rest', () => {
     const s = defaultSettings();
@@ -49,57 +47,42 @@ describe('defaultSettings', () => {
     expect(Object.keys(wishLevels).sort()).toEqual(['W1', 'W4b']);
     expect(Object.values(wishLevels).every((level) => level === 3)).toBe(true);
   });
-  it('has the festive days, the fairness window and the generator time budget', () => {
+  it('has the generator time budget and holds no setting of the deleted rules', () => {
     const s = defaultSettings();
-    expect(s.festiveDays).toEqual(['12-24', '12-25', '12-26', '12-31', '01-01']);
-    expect(s.fairnessWindowMonths).toBe(6);
+    for (const gone of ['maxTwelvePerMonth', 'twelveTarget', 'fairnessWindowMonths', 'festiveDays']) {
+      expect(s).not.toHaveProperty(gone);
+    }
     expect(s.generatorTimeBudgetSec).toBe(20);
     expect(s.dayTypeOverrides).toEqual({});
   });
   it('returns a fresh object every time', () => {
     const a = defaultSettings();
     a.coverage.R1.max = 2;
-    a.festiveDays.push('05-01');
     a.dayTypeOverrides['2027-01-04'] = 'twelve';
     const b = defaultSettings();
     expect(b.coverage.R1.max).toBe(1);
-    expect(b.festiveDays).toHaveLength(5);
     expect(b.dayTypeOverrides).toEqual({});
   });
 });
 
 describe('newPerson', () => {
-  it('starts with neutral preferences, the usual allowance and zero counts', () => {
+  it('starts with neutral preferences and the usual allowance', () => {
     expect(newPerson('p9', 'Operátor 9')).toEqual({
       id: 'p9',
       name: 'Operátor 9',
       activeFrom: null,
       activeTo: null,
-      prefs: {
-        ratings: {},
-        nights: 'normal',
-        weekendStyle: 'whole',
-        afterWeekend: 'any',
-        afterNights: [],
-        notes: '',
-      },
-      maxTwelve: null,
-      maxNights: null,
+      prefs: { ratings: {}, notes: '' },
       allowance: { DOV: 25, MD: 5 },
-      startingCounts: { twelve: 0, nights: 0, holidayTwelve: 0, festive: 0 },
     });
   });
   it('does not share nested objects between people', () => {
     const a = newPerson('a', 'A');
     a.prefs.ratings.R1 = 5;
-    a.prefs.afterNights.push('R2');
     a.allowance.DOV = 20;
-    a.startingCounts.twelve = 3;
     const b = newPerson('b', 'B');
     expect(b.prefs.ratings).toEqual({});
-    expect(b.prefs.afterNights).toEqual([]);
     expect(b.allowance.DOV).toBe(25);
-    expect(b.startingCounts.twelve).toBe(0);
   });
 });
 

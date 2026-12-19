@@ -11,24 +11,10 @@ export type AbsenceName = 'DOV' | 'MD' | 'OP' | 'NEM';
 export type CodeName = ShiftName | AbsenceName | 'x';
 
 export type Rating = 1 | 2 | 3 | 4 | 5;
-export type NightsPref = 'never' | 'ifNeeded' | 'normal' | 'extra';
-export type WeekendStyle = 'whole' | 'single' | 'any';
-export type AfterWeekend = 'want' | 'noAutomatic' | 'any';
 
 export interface Preferences {
   ratings: Partial<Record<WeekdayShift, Rating>>;
-  nights: NightsPref;
-  weekendStyle: WeekendStyle;
-  afterWeekend: AfterWeekend;
-  afterNights: Array<'R1' | 'R2' | 'O' | 'O20'>;
   notes: string;
-}
-
-export interface FairnessCounts {
-  twelve: number;
-  nights: number;
-  holidayTwelve: number;
-  festive: number;
 }
 
 export interface Person {
@@ -37,12 +23,7 @@ export interface Person {
   activeFrom: ISODate | null;
   activeTo: ISODate | null;
   prefs: Preferences;
-  /** The most 12-hour shifts a month for this person; null means the general maximum. */
-  maxTwelve: number | null;
-  /** The most nights (N and N12) a month for this person; null means no limit. */
-  maxNights: number | null;
   allowance: { DOV: number; MD: number };
-  startingCounts: FairnessCounts;
 }
 
 /** The warnings whose weight the team lead sets: W1 overtime and W4b a day off before nights. */
@@ -74,13 +55,8 @@ export interface Settings {
   minWeekendShifts: number;
   /** The rest, in hours, that every 7 consecutive days must contain. */
   weeklyRestHours: number;
-  maxTwelvePerMonth: number;
-  twelveTarget: number;
   wishLevels: Record<WishId, Level>;
   dayTypeOverrides: Record<ISODate, 'weekday' | 'twelve'>;
-  fairnessWindowMonths: number;
-  /** Festive days as `MM-DD`, for the fairness count. */
-  festiveDays: string[];
   generatorTimeBudgetSec: number;
 }
 
