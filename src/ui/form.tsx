@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
+import { fmtH } from '../domain/format';
 import type { ISODate } from '../domain/types';
 import type { Choice } from './text';
 
@@ -26,6 +27,20 @@ export function storableNumber(
   if (n < min || n > max) return null;
   const steps = (n - min) / step;
   return steps === Math.round(steps) ? n : null;
+}
+
+/**
+ * `storableNumber` for a box that takes a number with a decimal part, typed with a comma or a
+ * point as the decimal mark: `35,5` and `35.5` are both 35.5, whatever the browser's language.
+ * The boxes of `Týdenní odpočinek (h)` and of Lékař's `Hodiny` read their text with it.
+ */
+export function storableDecimal(
+  text: string,
+  min: number,
+  max: number,
+  step: number,
+): number | null {
+  return storableNumber(text.replace(',', '.'), min, max, step);
 }
 
 /**
@@ -161,6 +176,55 @@ export function NumberField(props: NumberFieldProps) {
   const { label, value, onChange, min = 0, max, step = 1 } = props;
   return (
     <NumberBox label={label} value={value} min={min} max={max} step={step} onNumber={onChange} />
+  );
+}
+
+interface DecimalFieldProps {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  min: number;
+  max: number;
+  /** As in `NumberField`: a step that a binary number holds exactly, such as 0.5. */
+  step: number;
+}
+
+/**
+ * A number with a decimal part, such as the hours of `Týdenní odpočinek (h)`. It is a text box with
+ * a decimal keyboard, as Lékař's `Hodiny` is, not a number box: a number box reads a comma by the
+ * browser's own language, and in an English browser `35,5` became 35 without a word. It takes a
+ * comma or a point (`storableDecimal`) and shows the stored number with a comma. What is typed
+ * stays in the box as it is: only a number that is good is stored, and when the box is left it
+ * shows the number that is stored.
+ */
+export function DecimalField({ label, value, onChange, min, max, step }: DecimalFieldProps) {
+  const [text, setText] = useState(fmtH(value));
+  /** The stored number that the box last showed or stored itself. */
+  const [shown, setShown] = useState(value);
+  if (value !== shown) {
+    // The number changed other than by typing here, e.g. another plan was opened.
+    setShown(value);
+    setText(fmtH(value));
+  }
+  return (
+    <Field label={label}>
+      {(id) => (
+        <input
+          id={id}
+          type="text"
+          inputMode="decimal"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            const typed = storableDecimal(e.target.value, min, max, step);
+            if (typed === null || typed === value) return;
+            setShown(typed); // what is typed stays as it is: `36.5` does not turn into `36,5` yet
+            onChange(typed);
+          }}
+          onBlur={() => setText(fmtH(value))}
+        />
+      )}
+    </Field>
   );
 }
 

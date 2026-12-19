@@ -4,7 +4,7 @@ import { DOCTOR_HOURS } from '../../domain/cell';
 import { codeFromName, isShift } from '../../domain/codes';
 import { fmtH } from '../../domain/format';
 import type { DoctorNote, StoredCell } from '../../domain/types';
-import { storableNumber } from '../form';
+import { storableDecimal } from '../form';
 import { MONTH_SCREEN } from '../text';
 import { leaveOnTab } from './leaveOnTab';
 import { END_OF_DAY, inputTime, minutesOf } from './timeBox';
@@ -79,7 +79,8 @@ export function DoctorForm(props: DoctorFormProps) {
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault(); // first: the page has no form to send anywhere
     if (mode === 'day') {
-      const typedHours = storableNumber(hours.replace(',', '.'), DOCTOR_HOURS.min, DOCTOR_HOURS.max, DOCTOR_HOURS.step);
+      const { min, max, step } = DOCTOR_HOURS;
+      const typedHours = storableDecimal(hours, min, max, step);
       if (typedHours === null) setProblem(doctor.hoursRange);
       else onSaveDay(typedHours);
       return;

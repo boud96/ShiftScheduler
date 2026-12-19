@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import type { Settings } from '../../domain/types';
-import { NumberField } from '../form';
+import { DecimalField, NumberField } from '../form';
 import { useApp } from '../store';
 import { RULES_SCREEN } from '../text';
 
@@ -32,7 +32,7 @@ export function RulesScreen() {
   return (
     <div className="rules-screen">
       <Section title={RULES_SCREEN.settings}>
-        <NumberField
+        <DecimalField
           label={RULES_SCREEN.weeklyRest}
           min={24}
           max={48}

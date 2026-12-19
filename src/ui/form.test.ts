@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
-import { DateField, storableNumber } from './form';
+import { DateField, storableDecimal, storableNumber } from './form';
 
 // A warning from React, or an error from jsdom, would end up in the output: the tests fail on it.
 let errors: MockInstance;
@@ -119,6 +119,50 @@ describe('storableNumber', () => {
     const typed = storableNumber('10.5', 8, 24, 0.5);
     expect(Object.is(typed, 10.5)).toBe(true);
     expect(Object.is(storableNumber('0', 0, 10, 1), 0)).toBe(true);
+  });
+});
+
+// What a box with a decimal part stores (`Týdenní odpočinek (h)`, Lékař's `Hodiny`): a comma or a
+// point is the decimal mark, whatever the browser's language. After that it is `storableNumber`.
+
+describe('storableDecimal', () => {
+  /** The box of the weekly rest: 24 to 48 h, by the half hour. */
+  const WEEKLY_REST = [24, 48, 0.5] as const;
+  const rest = (text: string) => storableDecimal(text, ...WEEKLY_REST);
+
+  it.each([
+    ['35,5', 35.5],
+    ['35.5', 35.5],
+    ['24', 24],
+    ['24,5', 24.5],
+    ['48', 48],
+    ['36,0', 36],
+    ['36,50', 36.5],
+  ])('stores %s in the box of the weekly rest as %d', (text, number) => {
+    expect(rest(text)).toBe(number);
+  });
+
+  it.each([
+    ['7,5', 7.5],
+    ['0,25', 0.25],
+    ['0.75', 0.75],
+    ['12', 12],
+  ])("stores %s in the box of a doctor's hours as %d", (text, number) => {
+    expect(storableDecimal(text, 0.25, 12, 0.25)).toBe(number);
+  });
+
+  it.each(['23,5', '48,5', '49', '35,25', '35,3', '35,0000000001', '0,5'])(
+    'keeps %s, outside the range or off the step, out',
+    (text) => {
+      expect(rest(text)).toBeNull();
+    },
+  );
+
+  it.each([
+    '', ',', ',5', '35,', '35,,5', '35,5,0', '35,5.0', '35.5,0', '3 5', ' 35,5', '35,5 ', '-35,5',
+    '+35,5', '3,5e1', '35,5h', 'abc',
+  ])('keeps what is not a plain number out: %j', (text) => {
+    expect(rest(text)).toBeNull();
   });
 });
 

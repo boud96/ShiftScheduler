@@ -78,24 +78,29 @@ function renderRules(data: AppData | null = newAppData()) {
 // days in a row and the weekend minimum. `stored` is what a new plan holds, `valid` numbers inside
 // the range that differ from it, and `invalid` ones the box must not store. A number written with
 // an exponent (`4e1`, `5e0`, `3e0`) is in range for its box, but it is not a plain number. A number
-// a hair off the step, such as 35.0000000001, is no number on the step.
+// a hair off the step, such as 35.0000000001, is no number on the step. The weekly rest is the one
+// with a half hour, and its box (`decimal`) is a text box that takes a decimal comma or point in
+// any browser language (notes R39); the others are number boxes of whole numbers.
 const NUMBERS = [
   {
     label: 'Týdenní odpočinek (h)',
     key: 'weeklyRestHours',
+    decimal: true,
     min: 24,
     max: 48,
     step: 0.5,
     stored: 35,
-    valid: ['24', '24.5', '35.5', '48'],
+    valid: ['24', '24,5', '35.5', '36,5', '48'],
     invalid: [
       '23.5', '23', '48.5', '49', '100', '30.25', '30.3', '-30', '4e1',
       '35.0000000001', '34.9999999999', '36.4999999999', '36.5000000001', // a hair off the step
+      '23,5', '48,5', '30,25', '35,0000000001', '35,,5', '35,5,0', ',5',
     ],
   },
   {
     label: 'Max. dní v kuse',
     key: 'maxDaysInRow',
+    decimal: false,
     min: 4,
     max: 7,
     step: 1,
@@ -106,6 +111,7 @@ const NUMBERS = [
   {
     label: 'Min. víkendových směn za měsíc',
     key: 'minWeekendShifts',
+    decimal: false,
     min: 0,
     max: 5,
     step: 1,
@@ -116,6 +122,7 @@ const NUMBERS = [
 ] as const satisfies ReadonlyArray<{
   label: string;
   key: keyof Settings;
+  decimal: boolean;
   min: number;
   max: number;
   step: number;
@@ -124,7 +131,18 @@ const NUMBERS = [
   invalid: readonly string[];
 }>;
 
+type NumberRow = (typeof NUMBERS)[number];
+
 const number = (label: string) => screen.getByRole('spinbutton', { name: label });
+/** The box of the weekly rest: a text box, which a decimal comma does not trip up. */
+const rest = () => screen.getByRole('textbox', { name: 'Týdenní odpočinek (h)' });
+/** The box of a number of the table. */
+const boxOf = (n: NumberRow) => (n.decimal ? rest() : number(n.label));
+/** The number a valid text of the table stands for: a comma is a decimal mark too. */
+const numberOf = (text: string) => Number(text.replace(',', '.'));
+/** What the box of `n` holds for the stored number `value`: the text box shows a comma. */
+const showing = (n: NumberRow, value: number) =>
+  n.decimal ? String(value).replace('.', ',') : value;
 /** Replaces what is in a box, by typing. */
 async function enter(box: HTMLElement, text: string) {
   await userEvent.clear(box);
@@ -165,11 +183,13 @@ describe('the screen', () => {
 
   it('holds the three numbers, in the order of the screen, in Nastavení', () => {
     renderRules();
-    const section = within(screen.getByRole('region', { name: 'Nastavení' }));
-    const boxes = section.getAllByRole('spinbutton');
-    expect(boxes.map((box) => (box as HTMLInputElement).labels?.[0]?.textContent)).toEqual(
-      NUMBERS.map((n) => n.label),
-    );
+    const region = screen.getByRole('region', { name: 'Nastavení' });
+    const section = within(region);
+    const boxes = [...region.querySelectorAll('input')];
+    expect(boxes.map((box) => box.labels?.[0]?.textContent)).toEqual(NUMBERS.map((n) => n.label));
+    // The weekly rest is a text box, the whole numbers are number boxes.
+    expect(section.getAllByRole('textbox')).toEqual([boxes[0]]);
+    expect(section.getAllByRole('spinbutton')).toEqual(boxes.slice(1));
     expect(section.queryByRole('combobox')).toBeNull();
   });
 
@@ -181,16 +201,14 @@ describe('the screen', () => {
       minWeekendShifts: 3,
     });
     renderRules(data);
-    expect(number('Týdenní odpočinek (h)')).toHaveValue(36.5);
+    expect(rest()).toHaveValue('36,5');
     expect(number('Max. dní v kuse')).toHaveValue(5);
     expect(number('Min. víkendových směn za měsíc')).toHaveValue(3);
   });
 
   it('shows the defaults of a new plan', () => {
     renderRules();
-    expect(NUMBERS.map((n) => (number(n.label) as HTMLInputElement).valueAsNumber)).toEqual([
-      35, 6, 2,
-    ]);
+    expect(NUMBERS.map((n) => (boxOf(n) as HTMLInputElement).value)).toEqual(['35', '6', '2']);
   });
 
   it('shows the settings of another plan that is opened', async () => {
@@ -205,7 +223,7 @@ describe('the screen', () => {
     act(() => {
       app.dispatch({ type: 'load', data: other });
     });
-    expect(number('Týdenní odpočinek (h)')).toHaveValue(30);
+    expect(rest()).toHaveValue('30');
     expect(number('Max. dní v kuse')).toHaveValue(7);
     expect(number('Min. víkendových směn za měsíc')).toHaveValue(0);
   });
@@ -233,7 +251,7 @@ describe('the screen', () => {
 
 // --- The numbers ------------------------------------------------------------------------------
 
-describe.each(NUMBERS)('the number $label', (n) => {
+describe.each(NUMBERS.filter((n) => !n.decimal))('the whole number $label', (n) => {
   it('is a number box with the range of the brief', () => {
     renderRules();
     const box = number(n.label);
@@ -242,12 +260,48 @@ describe.each(NUMBERS)('the number $label', (n) => {
     expect(box).toHaveAttribute('max', String(n.max));
     expect(box).toHaveAttribute('step', String(n.step));
   });
+});
 
+describe('the weekly rest', () => {
+  // A number box reads a comma by the browser's own language: in an English browser `35,5` became
+  // 35, unseen. A text box with a decimal keyboard reads it in any language. Its range and step
+  // are in the table above: what it stores and what it keeps out.
+  it('is a text box with a decimal keyboard', () => {
+    renderRules();
+    expect(rest()).toHaveAttribute('type', 'text');
+    expect(rest()).toHaveAttribute('inputmode', 'decimal');
+  });
+
+  it('takes a half hour typed with a decimal comma, and shows it with a comma', async () => {
+    renderRules();
+    await enter(rest(), '36,5');
+    expect(settings().weeklyRestHours).toBe(36.5);
+    expect(rest()).toHaveValue('36,5');
+    await userEvent.tab();
+    expect(rest()).toHaveValue('36,5');
+    // 36 was good on the way to 36,5, and `36,` was no number yet.
+    expect(dispatched()).toEqual([
+      { type: 'updateSettings', patch: { weeklyRestHours: 36 } },
+      { type: 'updateSettings', patch: { weeklyRestHours: 36.5 } },
+    ]);
+  });
+
+  it('shows a half hour typed with a point with a comma, once it is left', async () => {
+    renderRules();
+    await enter(rest(), '36.5');
+    expect(rest()).toHaveValue('36.5'); // what is typed stays as it is while the box is in use
+    await userEvent.tab();
+    expect(rest()).toHaveValue('36,5');
+    expect(settings().weeklyRestHours).toBe(36.5);
+  });
+});
+
+describe.each(NUMBERS)('the number $label', (n) => {
   it('is stored under its own setting, and nothing else changes', async () => {
     renderRules();
     const before = settings();
-    await enter(number(n.label), n.valid[1]);
-    expect(settings()).toEqual({ ...before, [n.key]: Number(n.valid[1]) });
+    await enter(boxOf(n), n.valid[1]);
+    expect(settings()).toEqual({ ...before, [n.key]: numberOf(n.valid[1]) });
     expect(settings().shifts).toBe(before.shifts);
     expect(settings().coverage).toBe(before.coverage);
   });
@@ -255,41 +309,42 @@ describe.each(NUMBERS)('the number $label', (n) => {
   it('takes the least, the most and the numbers between', () => {
     renderRules();
     for (const text of n.valid) {
-      paste(number(n.label), text);
-      expect(settings()[n.key], text).toBe(Number(text));
-      expect(number(n.label)).toHaveValue(Number(text));
+      paste(boxOf(n), text);
+      expect(settings()[n.key], text).toBe(numberOf(text));
+      // A number box shows the number; the text box what was put in it, until it is left.
+      expect(boxOf(n)).toHaveValue(n.decimal ? text : Number(text));
     }
   });
 
   it('does not store a number outside the range or off the step', async () => {
     renderRules();
-    const box = number(n.label);
+    const box = boxOf(n);
     for (const text of n.invalid) {
       await userEvent.click(box); // the focus is in the box
       paste(box, text);
       expect(settings()[n.key], text).toBe(n.stored);
       await userEvent.tab(); // and leaving it shows the number that is stored
-      expect(box, text).toHaveValue(n.stored);
+      expect(box, text).toHaveValue(showing(n, n.stored));
     }
   });
 
   it('keeps the stored number while the box is empty, and shows it on leaving', async () => {
     renderRules();
-    const box = number(n.label);
+    const box = boxOf(n);
     await userEvent.clear(box);
-    expect(box).toHaveValue(null); // the new number can be typed
+    expect(box).toHaveValue(n.decimal ? '' : null); // the new number can be typed
     expect(settings()[n.key]).toBe(n.stored);
 
     await userEvent.tab();
-    expect(box).toHaveValue(n.stored);
+    expect(box).toHaveValue(showing(n, n.stored));
     expect(settings()[n.key]).toBe(n.stored);
   });
 
   it('leaves the plan as it is when the number typed again is the one stored', async () => {
     renderRules();
     const before = app.data;
-    await enter(number(n.label), String(n.stored)); // emptied, then the same number
-    expect(number(n.label)).toHaveValue(n.stored);
+    await enter(boxOf(n), String(n.stored)); // emptied, then the same number
+    expect(boxOf(n)).toHaveValue(showing(n, n.stored));
     expect(app.data).toBe(before); // nothing changed, so nothing is to be saved
   });
 });
@@ -297,20 +352,20 @@ describe.each(NUMBERS)('the number $label', (n) => {
 describe('typing a number', () => {
   it('stores each number on the way that is good, and the last one stays', async () => {
     renderRules();
-    const box = number('Týdenní odpočinek (h)');
+    const box = rest();
     await userEvent.clear(box);
     await userEvent.type(box, '3');
     expect(settings().weeklyRestHours).toBe(35); // 3 h is less than the least, 24 h
     await userEvent.type(box, '0');
-    expect(box).toHaveValue(30);
+    expect(box).toHaveValue('30');
     expect(settings().weeklyRestHours).toBe(30);
   });
 
   it('takes a half hour of rest', async () => {
     renderRules();
-    const box = number('Týdenní odpočinek (h)');
+    const box = rest();
     await enter(box, '36.5');
-    expect(box).toHaveValue(36.5);
+    expect(box).toHaveValue('36.5');
     expect(settings().weeklyRestHours).toBe(36.5);
   });
 
@@ -329,16 +384,16 @@ describe('typing a number', () => {
 describe('what the screen dispatches', () => {
   it.each(NUMBERS)('stores $label with updateSettings, and that setting alone', (n) => {
     renderRules();
-    paste(number(n.label), n.valid[1]);
+    paste(boxOf(n), n.valid[1]);
     expect(dispatched()).toEqual([
-      { type: 'updateSettings', patch: { [n.key]: Number(n.valid[1]) } },
+      { type: 'updateSettings', patch: { [n.key]: numberOf(n.valid[1]) } },
     ]);
   });
 
   it('dispatches nothing for a number that is not good, or is the one stored', async () => {
     renderRules();
     for (const n of NUMBERS) {
-      for (const text of [...n.invalid, String(n.stored)]) paste(number(n.label), text);
+      for (const text of [...n.invalid, String(n.stored)]) paste(boxOf(n), text);
     }
     expect(dispatched()).toEqual([]);
   });
@@ -366,7 +421,8 @@ describe('the Pravidla tab', () => {
     // The panels of the other tabs stay in the page, hidden: ask the one that is shown.
     const panel = within(screen.getByRole('tabpanel', { name: 'Pravidla' }));
     expect(panel.getByRole('region', { name: 'Nastavení' })).toBeVisible();
-    expect(panel.getAllByRole('spinbutton')).toHaveLength(3);
+    expect(panel.getByRole('textbox', { name: 'Týdenní odpočinek (h)' })).toBeVisible();
+    expect(panel.getAllByRole('spinbutton')).toHaveLength(2);
     expect(panel.queryByRole('combobox')).toBeNull();
     expect(panel.queryByText('Připravuje se…')).toBeNull();
   });
@@ -404,8 +460,8 @@ describe('the page as it runs', () => {
         </AppProvider>
       </StrictMode>,
     );
-    await enter(number('Týdenní odpočinek (h)'), '30.5');
-    expect(number('Týdenní odpočinek (h)')).toHaveValue(30.5);
+    await enter(rest(), '30.5');
+    expect(rest()).toHaveValue('30.5');
     expect(settings().weeklyRestHours).toBe(30.5);
   });
 });
