@@ -155,8 +155,8 @@ export function personMusts(
           }
         }
       }
-    } else if (isNight(a) && (b === Code.X || isAbsence(b))) {
-      // M4: a night ends in the morning of the next day, which must not be a request or an absence.
+    } else if (isNight(a) && (b === Code.X || b === Code.L || isAbsence(b))) {
+      // M4: a night ends in the morning of the next day, which must not be a request, an absence or a whole-day Lékař.
       // `breaksHardMust` (generator/moves.ts) re-implements this rule and must change with it.
       score += HARD;
       units++;
@@ -189,8 +189,8 @@ export function personMusts(
         }
       }
     }
-  } else if (isNight(end) && (next === Code.X || isAbsence(next))) {
-    // M4, as above: the night of the last day ends on the morning of a request or an absence.
+  } else if (isNight(end) && (next === Code.X || next === Code.L || isAbsence(next))) {
+    // M4, as above: the night of the last day ends on the morning of a request, an absence or a whole-day Lékař.
     score += HARD;
     units++;
     if (sink !== undefined) {

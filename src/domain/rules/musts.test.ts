@@ -62,6 +62,14 @@ describe('M4 in detail', () => {
   it.each(['x', 'DOV', 'MD', 'OP', 'NEM'])('a night before %s breaks it', (code) => {
     expect(n(`N ${code}`, 'M4')).toBe(1);
   });
+  it('is red for a night that ends on the morning of a whole-day Lékař', () => {
+    const t = ctxFor('2027-02', 1);
+    expect(brief(run(t, rowsOf(t, ['N L'])), 'M4')).toEqual([{ severity: 'must', penalty: HARD,
+      days: [t.first, t.first + 1], message: 'noční N končí ráno v den, kdy je L' }]);
+    const next = ctxFor('2027-02', [{ nextDay: 'L' }]);
+    expect(brief(run(next, rowsOf(next, [`${'- '.repeat(27)}N12`])), 'M4').map((f) => f.message))
+      .toEqual(['noční N12 končí ráno 1. 3., kdy je L']);
+  });
   it('lets a night end on a free day or on a shift', () => {
     expect(n('N -', 'M4')).toBe(0);
     expect(n('N N', 'M4')).toBe(0);

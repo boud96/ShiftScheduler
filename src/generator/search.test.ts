@@ -558,6 +558,15 @@ describe('pre-filter of the musts that cost HARD', () => {
     expect(breaksHardMust(st, { kind: 'set', p, d: g.ctx.first + 3, code: Code.R2 })).toBe(false);
   });
 
+  it('refuses a night on the day before a whole-day Lékař', () => {
+    const data = newAppData();
+    data.cells['2027-02-03'] = { p1: { code: 'L' } }; // Wed 3 February
+    const g = buildMonthGrid(data, '2027-02');
+    const st = new SearchState(g.ctx, g.rows, g.fixed);
+    const p = g.personIds.indexOf('p1');
+    expect(breaksHardMust(st, { kind: 'set', p, d: g.ctx.first + 1, code: Code.N })).toBe(true);
+  });
+
   it(
     'refuses a shift the day after the morning a block of nights ends, and taking a night out of it',
     () => {
