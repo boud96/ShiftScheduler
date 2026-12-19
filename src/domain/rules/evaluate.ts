@@ -1,17 +1,16 @@
 import type { MonthContext } from '../context';
 import { evaluateDay } from './day';
-import { evaluateGlobal } from './global';
 import { evaluatePerson } from './person';
 import type { DayStats, Finding, PersonStats, Sink } from './types';
 
 export interface MonthEval {
-  /** The sum of the scores of every person, every day and the global wishes (W7 to W9). */
+  /** The sum of the scores of every person and every day. */
   score: number;
   /** Units of the musts of every person and every day. */
   mustUnits: number;
   /**
-   * Empty unless explained. Musts first, then strong wishes, then the other wishes; each by first
-   * day, and findings without a day last.
+   * Empty unless explained. Musts first, then the wishes; each by first day, and findings without
+   * a day last.
    */
   findings: Finding[];
   /** One per person of `ctx.people`. */
@@ -25,11 +24,11 @@ function firstDay(f: Finding): number {
 }
 
 /**
- * 0 for a must, 1 for a strong wish, 2 for any other wish: the order of the checks list. The list
- * of Kontrola sorts by it too, so that the order is kept in one place.
+ * 0 for a must, 1 for a wish: the order of the checks list. The list of Kontrola sorts by it too,
+ * so that the order is kept in one place.
  */
 export function tier(f: Finding): number {
-  return f.severity === 'must' ? 0 : f.strong === true ? 1 : 2;
+  return f.severity === 'must' ? 0 : 1;
 }
 
 function byTierThenDay(a: Finding, b: Finding): number {
@@ -68,7 +67,6 @@ export function evaluateMonth(ctx: MonthContext, rows: Uint8Array[], explain = f
     score += result.score;
     mustUnits += result.stats.mustUnits;
   }
-  score += evaluateGlobal(ctx, persons, days, sink);
 
   findings.sort(byTierThenDay);
   return { score, mustUnits, findings, persons, days };

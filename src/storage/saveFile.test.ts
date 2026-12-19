@@ -398,7 +398,7 @@ describe('parseSaveFile', () => {
         raw.settings.coverage.R2 = { min: 2, max: 3 };
         delete raw.settings.coverage.O;
         raw.settings.wishLevels.W1 = 5;
-        delete raw.settings.wishLevels.W9;
+        delete raw.settings.wishLevels.W4c;
         delete raw.settings.wishLevels.W4b;
       }).settings;
       // What the file has stays.
@@ -411,7 +411,7 @@ describe('parseSaveFile', () => {
       expect(parsed.twelveTarget).toBe(defaults.twelveTarget);
       expect(parsed.shifts.N12).toEqual(defaults.shifts.N12);
       expect(parsed.coverage.O).toEqual(defaults.coverage.O);
-      expect(parsed.wishLevels.W9).toBe(defaults.wishLevels.W9);
+      expect(parsed.wishLevels.W4c).toBe(defaults.wishLevels.W4c);
       expect(parsed.wishLevels.W4b).toBe(defaults.wishLevels.W4b);
       // Nothing else changed.
       expect(parsed).toEqual({
@@ -592,7 +592,6 @@ describe('save file version 2', () => {
     for (const key of ['maxDaysInRow', 'minWeekendShifts', 'weeklyRestHours']) {
       delete raw.settings[key];
     }
-    delete raw.settings.wishLevels.W10;
   }
 
   it('opens a version 1 file with the new fields at their defaults', () => {
@@ -609,7 +608,6 @@ describe('save file version 2', () => {
     expect(file.settings).not.toHaveProperty('maxDaysInRow');
     expect(file.settings).not.toHaveProperty('minWeekendShifts');
     expect(file.settings).not.toHaveProperty('weeklyRestHours');
-    expect(file.settings.wishLevels).not.toHaveProperty('W10');
 
     const parsed = parseSaveFile(text);
     expect(parsed.schemaVersion).toBe(2);
@@ -622,7 +620,6 @@ describe('save file version 2', () => {
     expect(parsed.settings.maxDaysInRow).toBe(6);
     expect(parsed.settings.minWeekendShifts).toBe(2);
     expect(parsed.settings.weeklyRestHours).toBe(35);
-    expect(parsed.settings.wishLevels.W10).toBe(3);
     // Everything else is as the file had it.
     const expected = samplePlan();
     expected.settings.minRestHours = 10;

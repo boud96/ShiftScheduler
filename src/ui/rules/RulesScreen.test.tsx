@@ -162,27 +162,11 @@ const NUMBERS = [
   invalid: readonly string[];
 }>;
 
-/**
- * The wishes in the order of the screen, with their labels: the plan's, W5a's per ruling R3, and
- * W3's since Phase 1.1 (two days off after six is the must M10 now; W3 is about runs over five).
- */
+/** The wishes in the order of the screen, with their labels. */
 const WISHES: ReadonlyArray<readonly [WishId, string]> = [
   ['W1', 'Co nejméně přesčasů'],
-  ['W2', 'Stejná směna 4–5 dní v řadě'],
-  ['W3', 'Nejvýš 5 dní v kuse, pak 2 dny volna'],
-  ['W4a', 'Noční v delších blocích'],
   ['W4b', 'Před nočními volno (a předtím R2, O20 nebo O)'],
   ['W4c', 'Po nočních 2 dny volna'],
-  ['W4d', 'Noční podle ochoty'],
-  ['W5a', 'Držet se cíle 12h směn'],
-  ['W5b', 'Celé víkendy podle přání'],
-  ['W5c', 'Volno po víkendu podle přání'],
-  ['W5d', 'Vedle R12 jen R1 nebo R2'],
-  ['W6', 'Oblíbené směny'],
-  ['W7', 'Férovost napříč měsíci'],
-  ['W8', 'Neoblíbené směny rovnoměrně'],
-  ['W9', 'Vyrovnané dny (R2)'],
-  ['W10', 'Směna mimo návštěvu lékaře'],
 ];
 
 /** The levels from 0 to 5, as the options show them. */
@@ -231,8 +215,8 @@ describe('the brief', () => {
 
   it('switches a wish off', async () => {
     renderRules();
-    await userEvent.selectOptions(wish('Oblíbené směny'), '0 – vypnuto');
-    expect(settings().wishLevels.W6).toBe(0);
+    await userEvent.selectOptions(wish('Po nočních 2 dny volna'), '0 – vypnuto');
+    expect(settings().wishLevels.W4c).toBe(0);
   });
 });
 
@@ -258,7 +242,7 @@ describe('the screen', () => {
     expect(section.queryByRole('combobox')).toBeNull();
   });
 
-  it('holds one select for each wish, from W1 to W10, in Důležitost přání', () => {
+  it('holds one select for each wish, W1, W4b and W4c, in Důležitost přání', () => {
     renderRules();
     const section = within(screen.getByRole('region', { name: 'Důležitost přání' }));
     const boxes = section.getAllByRole('combobox');
@@ -267,14 +251,6 @@ describe('the screen', () => {
     // The list is the one of the labels, so that a wish with a label cannot be left off the screen.
     expect(shown).toEqual(Object.values(WISH_LABELS));
     expect(section.queryByRole('spinbutton')).toBeNull();
-  });
-
-  it('labels the importance of W5a differently from the target of 12-hour shifts', () => {
-    // Two controls must not share a name (R3): the number keeps the plan's label, the select not.
-    renderRules();
-    expect(number('Cíl 12h směn za měsíc')).toBeInTheDocument();
-    expect(wish('Držet se cíle 12h směn')).toBeInTheDocument();
-    expect(screen.getAllByLabelText('Cíl 12h směn za měsíc')).toHaveLength(1);
   });
 
   it('shows the numbers that are stored, and the level of each wish', () => {
@@ -322,8 +298,8 @@ describe('the screen', () => {
       minWeekendShifts: 0,
       twelveTarget: 1,
     });
-    other.settings.wishLevels.W6 = 5;
-    other.settings.wishLevels.W10 = 0;
+    other.settings.wishLevels.W4c = 5;
+    other.settings.wishLevels.W4b = 0;
     act(() => {
       app.dispatch({ type: 'load', data: other });
     });
@@ -333,8 +309,8 @@ describe('the screen', () => {
     expect(number('Max. 12h směn za měsíc')).toHaveValue(4);
     expect(number('Min. víkendových směn za měsíc')).toHaveValue(0);
     expect(number('Cíl 12h směn za měsíc')).toHaveValue(1);
-    expect(wish('Oblíbené směny')).toHaveDisplayValue('5 – hodně');
-    expect(wish('Směna mimo návštěvu lékaře')).toHaveDisplayValue('0 – vypnuto');
+    expect(wish('Po nočních 2 dny volna')).toHaveDisplayValue('5 – hodně');
+    expect(wish('Před nočními volno (a předtím R2, O20 nebo O)')).toHaveDisplayValue('0 – vypnuto');
     expect(wish('Co nejméně přesčasů')).toHaveDisplayValue('3 – běžně');
   });
 
@@ -462,19 +438,19 @@ describe('what the screen dispatches', () => {
     ]);
   });
 
-  it('stores a wish with the levels of all 16 wishes, the one that changed among them', async () => {
+  it('stores a wish with the levels of all 3 wishes, the one that changed among them', async () => {
     renderRules();
-    await userEvent.selectOptions(wish('Oblíbené směny'), '0 – vypnuto');
+    await userEvent.selectOptions(wish('Po nočních 2 dny volna'), '0 – vypnuto');
     // The patch replaces the levels as they are, so it holds every one of them.
-    const levels = { ...newAppData().settings.wishLevels, W6: 0 };
+    const levels = { ...newAppData().settings.wishLevels, W4c: 0 };
     expect(dispatched()).toEqual([{ type: 'updateSettings', patch: { wishLevels: levels } }]);
   });
 
   it('builds the levels of a second change on the first, not on the plan as it was', async () => {
     renderRules();
-    await userEvent.selectOptions(wish('Oblíbené směny'), '0 – vypnuto');
-    await userEvent.selectOptions(wish('Férovost napříč měsíci'), '5 – hodně');
-    const levels = { ...newAppData().settings.wishLevels, W6: 0, W7: 5 };
+    await userEvent.selectOptions(wish('Po nočních 2 dny volna'), '0 – vypnuto');
+    await userEvent.selectOptions(wish('Před nočními volno (a předtím R2, O20 nebo O)'), '5 – hodně');
+    const levels = { ...newAppData().settings.wishLevels, W4c: 0, W4b: 5 };
     expect(dispatched().at(-1)).toEqual({ type: 'updateSettings', patch: { wishLevels: levels } });
   });
 
@@ -500,24 +476,10 @@ describe('a wish', () => {
     const before = settings();
     await userEvent.selectOptions(wish(label), '5 – hodně');
     expect(settings().wishLevels[id]).toBe(5);
-    // The other 14 levels are as they were, and so is everything else in the settings.
+    // The other 2 levels are as they were, and so is everything else in the settings.
     expect(settings().wishLevels).toEqual({ ...before.wishLevels, [id]: 5 });
     expect({ ...settings(), wishLevels: null }).toEqual({ ...before, wishLevels: null });
     expect(wish(label)).toHaveDisplayValue('5 – hodně');
-  });
-
-  it('stores the level of W10, the doctor wish, with the levels of all the wishes', async () => {
-    renderRules();
-    await userEvent.selectOptions(wish('Směna mimo návštěvu lékaře'), '5 – hodně');
-    expect(settings().wishLevels.W10).toBe(5);
-    expect(dispatched()).toEqual([
-      {
-        type: 'updateSettings',
-        patch: { wishLevels: { ...newAppData().settings.wishLevels, W10: 5 } },
-      },
-    ]);
-    await userEvent.selectOptions(wish('Směna mimo návštěvu lékaře'), '0 – vypnuto');
-    expect(settings().wishLevels.W10).toBe(0);
   });
 
   it('is stored as the number of the level, for each of the six', async () => {
@@ -533,21 +495,21 @@ describe('a wish', () => {
       ['0 – vypnuto', 0],
     ];
     for (const [option, level] of steps) {
-      await userEvent.selectOptions(wish('Férovost napříč měsíci'), option);
-      expect(settings().wishLevels.W7, option).toBe(level);
+      await userEvent.selectOptions(wish('Před nočními volno (a předtím R2, O20 nebo O)'), option);
+      expect(settings().wishLevels.W4b, option).toBe(level);
     }
   });
 
   it('keeps the changes to other wishes made before', async () => {
     renderRules();
     await userEvent.selectOptions(wish('Co nejméně přesčasů'), '1');
-    await userEvent.selectOptions(wish('Vyrovnané dny (R2)'), '0 – vypnuto');
-    await userEvent.selectOptions(wish('Oblíbené směny'), '4');
+    await userEvent.selectOptions(wish('Před nočními volno (a předtím R2, O20 nebo O)'), '0 – vypnuto');
+    await userEvent.selectOptions(wish('Po nočních 2 dny volna'), '4');
     expect(settings().wishLevels).toEqual({
       ...newAppData().settings.wishLevels,
       W1: 1,
-      W9: 0,
-      W6: 4,
+      W4b: 0,
+      W4c: 4,
     });
   });
 });
@@ -576,7 +538,7 @@ describe('the Pravidla tab', () => {
     expect(panel.getByRole('region', { name: 'Nastavení' })).toBeVisible();
     expect(panel.getByRole('region', { name: 'Důležitost přání' })).toBeVisible();
     expect(panel.getAllByRole('spinbutton')).toHaveLength(6);
-    expect(panel.getAllByRole('combobox')).toHaveLength(16);
+    expect(panel.getAllByRole('combobox')).toHaveLength(3);
     expect(panel.queryByText('Připravuje se…')).toBeNull();
   });
 
@@ -615,7 +577,7 @@ describe('the page as it runs', () => {
     expect(number('Odpočinek mezi směnami (h)')).toHaveValue(9.5);
     expect(settings().minRestHours).toBe(9.5);
 
-    await userEvent.selectOptions(wish('Oblíbené směny'), '1');
-    expect(settings().wishLevels.W6).toBe(1);
+    await userEvent.selectOptions(wish('Po nočních 2 dny volna'), '1');
+    expect(settings().wishLevels.W4c).toBe(1);
   });
 });

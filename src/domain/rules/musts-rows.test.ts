@@ -92,8 +92,6 @@ const fresh = (): PersonStats => ({
   twelve: 0,
   claimedTwelve: 0,
   nights: 0,
-  holidayTwelve: 0,
-  festive: 0,
   perShift: [0, 0, 0, 0, 0],
   mustUnits: 0,
 });

@@ -2,11 +2,10 @@ import { MINUTES_PER_DAY, TAIL_DAYS, addDays, monthDays, tailDays } from './cale
 import type { DayInfo } from './calendar';
 import { Code, codeFromName, isAbsence, isShift, nameOf } from './codes';
 import type { CodeInt } from './codes';
-import { addCounts, historyCounts, isClaimed } from './history';
+import { isClaimed } from './history';
 import { effectiveWeights } from './rules/weights';
 import type {
   AppData,
-  FairnessCounts,
   ISODate,
   MonthKey,
   Person,
@@ -35,8 +34,6 @@ export interface EnginePerson {
    * else the general maximum of the settings. Claimed holiday shifts do not count toward it.
    */
   maxTwelve: number;
-  /** The most nights (N and N12) the person may have in the month; null means no limit. */
-  maxNights: number | null;
   /** 1 on each day of `MonthContext.days` on which the person is in the team, 0 on the others. */
   active: Uint8Array;
   /**
@@ -44,17 +41,6 @@ export interface EnginePerson {
    * `isClaimed`: a pinned R12 or N12 on a public holiday), 0 on the others.
    */
   claimed: Uint8Array;
-  /**
-   * The start and the end of the person's doctor's appointment on each day of `MonthContext.days`,
-   * in minutes from midnight, or -1 on a day without one. The two arrays are set on the same days.
-   */
-  doctorFrom: Int16Array;
-  doctorTo: Int16Array;
-  /**
-   * Fairness counts brought in from the months before: the starting counts of the person plus the
-   * counts of the earlier planned months in the fairness window (see `historyCounts`).
-   */
-  history: FairnessCounts;
   /**
    * The code stored for the person on day 1 of the next month, the day after the last of
    * `MonthContext.days`. It is read only and no cell of the rows: the rules that pair a day with
@@ -98,9 +84,6 @@ interface Member {
   person: Person;
   active: Uint8Array;
 }
-
-/** What `EnginePerson.doctorFrom` and `doctorTo` hold on a day without a doctor's appointment. */
-const NO_NOTE = -1;
 
 const contextDays = (month: MonthKey, settings: Settings): DayInfo[] => [
   ...tailDays(month, settings),
@@ -155,16 +138,15 @@ function membersOf(data: AppData, days: DayInfo[]): Member[] {
  *
  * A cell is fixed when it is a day of the previous month, holds x or an absence, is a pinned shift,
  * or lies on a day on which the person is not in the team. Whatever is stored on such a day stays
- * in the row, so that rule M3 can flag a shift there.
+ * in the row.
  *
  * What is stored for a person on day 1 of the next month goes to `EnginePerson.nextDay`, outside
  * the rows: the month's last day is judged against it, and no move can change it. Of the week
  * before the tail only the end of the person's last shift is kept (`EnginePerson.restBefore`),
  * for the weekly rest.
  *
- * Beside the rows, each person carries what the rules need to know of them: their limits, the days
- * of their claimed holiday shifts, their doctor's notes, and the fairness counts of the months
- * before (their starting counts plus the earlier planned months of the file, drafts included).
+ * Beside the rows, each person carries what the rules need to know of them: their limit, the days
+ * of their claimed holiday shifts, and the end of their last shift before the tail.
  */
 export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
   const { settings } = data;
@@ -182,12 +164,9 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
     const row = new Uint8Array(days.length);
     const locked = new Uint8Array(days.length);
     const claimed = new Uint8Array(days.length);
-    const doctorFrom = new Int16Array(days.length).fill(NO_NOTE);
-    const doctorTo = new Int16Array(days.length).fill(NO_NOTE);
     let weekdays = 0;
     days.forEach((day, i) => {
       const cell = data.cells[day.date]?.[person.id];
-      const note = data.doctor[day.date]?.[person.id];
       const code = codeFromName(cell?.code ?? '') ?? Code.EMPTY;
       const inTeam = active[i] === 1;
       row[i] = code;
@@ -200,10 +179,6 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
           ? 1
           : 0;
       claimed[i] = isClaimed(cell, day) ? 1 : 0;
-      if (note !== undefined) {
-        doctorFrom[i] = note.from;
-        doctorTo[i] = note.to;
-      }
       if (day.inMonth && inTeam && day.weekday < 5) weekdays++;
     });
     const next = activeOn(person, dayAfter) ? data.cells[dayAfter]?.[person.id] : undefined;
@@ -212,12 +187,8 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
       prefs: person.prefs,
       fpd: weekdays * settings.fpdHoursPerWeekday + (adjustments?.[person.id] ?? 0),
       maxTwelve: person.maxTwelve ?? settings.maxTwelvePerMonth,
-      maxNights: person.maxNights,
       active,
       claimed,
-      doctorFrom,
-      doctorTo,
-      history: addCounts(person.startingCounts, historyCounts(data, month, person.id)),
       nextDay: codeFromName(next?.code ?? '') ?? Code.EMPTY,
       restBefore: lastShiftEnd(data, person.id, weekBefore, settings),
     });

@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { newAppData } from '../../domain/defaults';
-import type { AppData, CodeName, ISODate, PersonId } from '../../domain/types';
+import type { AppData } from '../../domain/types';
 import { memoryStorage } from '../../storage/adapter';
 import { syntheticTeam } from '../../test/team';
 import { inProcessRunner } from '../../worker/runner';
@@ -58,11 +58,6 @@ const surveyed = (count = 8): AppData => ({
   ...newAppData(),
   people: syntheticTeam().slice(0, count),
 });
-
-/** Stores `code` for `person` on `date`. */
-function put(data: AppData, date: ISODate, person: PersonId, code: CodeName) {
-  (data.cells[date] ??= {})[person] = { code };
-}
 
 /** The control with this label on the card with this index (the first by default). */
 const field = (label: string, card = 0) => screen.getAllByLabelText(label)[card];
@@ -587,49 +582,34 @@ function renderBeside(data: AppData) {
   );
 }
 
-const kontrola = () => within(screen.getByRole('region', { name: 'Kontrola' }));
-
 describe('the limits and the starting counts, Phase 1.1', () => {
   it('clearing the 12-hour limit goes back to the general value', async () => {
-    // D works four 12-hour shifts, on the first two weekends of January.
-    const data = surveyed(4);
-    for (const date of ['2027-01-02', '2027-01-03', '2027-01-09', '2027-01-10']) {
-      put(data, date, 'D', 'R12');
-    }
-    renderBeside(data);
-    const broken = 'Operátor D · 2. 1.: 4 dvanáctihodinové směny (max. 3)';
-    expect(kontrola().getByText(broken)).toBeInTheDocument(); // the general maximum, 3
+    renderBeside(surveyed(4));
+    expect(people()[3].maxTwelve).toBeNull(); // the general maximum
 
     await enter(field(MAX_TWELVE, 3), '4');
     expect(people()[3].maxTwelve).toBe(4);
-    expect(kontrola().queryByText(/dvanáctihodinové směny \(max\./)).toBeNull(); // D's own limit
 
     await userEvent.clear(field(MAX_TWELVE, 3));
     expect(people()[3].maxTwelve).toBeNull(); // not 0, and not the 4 that was there
-    expect(kontrola().getByText(broken)).toBeInTheDocument(); // the general maximum again
 
     // It follows the general maximum from now on, and does not keep a copy of it.
     act(() => {
       app.dispatch({ type: 'updateSettings', patch: { maxTwelvePerMonth: 4 } });
     });
-    expect(kontrola().queryByText(/dvanáctihodinové směny \(max\./)).toBeNull();
     expect(field(MAX_TWELVE, 3)).toHaveAttribute('placeholder', 'obecně 4');
   });
 
   it('max nights 0 is stored as 0', async () => {
-    const data = surveyed(4);
-    put(data, '2027-01-05', 'D', 'N'); // D works one night
-    renderBeside(data);
-    expect(kontrola().queryByText(/noční \(max\./)).toBeNull(); // no limit, so none is broken
+    renderBeside(surveyed(4));
+    expect(people()[3].maxNights).toBeNull(); // no limit
 
     await enter(field(MAX_NIGHTS, 3), '0');
     expect(Object.is(people()[3].maxNights, 0)).toBe(true); // 0, and not null for no limit
     expect(field(MAX_NIGHTS, 3)).toHaveValue(0);
-    expect(kontrola().getByText('Operátor D · 5. 1.: 1 noční (max. 0)')).toBeInTheDocument();
 
     await userEvent.clear(field(MAX_NIGHTS, 3));
     expect(people()[3].maxNights).toBeNull();
-    expect(kontrola().queryByText(/noční \(max\./)).toBeNull();
   });
 
   it('the starting counts say they are before the first planned month', () => {

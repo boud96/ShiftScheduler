@@ -9,7 +9,6 @@ import type { MonthEval } from '../domain/rules/evaluate';
 import type { Finding, RuleId } from '../domain/rules/types';
 import type {
   CodeName,
-  DoctorNote,
   FairnessCounts,
   ISODate,
   MonthKey,
@@ -42,11 +41,6 @@ export interface PersonPatch {
    * among them (`EnginePerson.restBefore`).
    */
   before?: string;
-  /**
-   * The person's doctor's appointments, by date, in minutes from midnight (see `DoctorNote`). They
-   * are no cells of the rows: the context carries them as `EnginePerson.doctorFrom` and `doctorTo`.
-   */
-  doctor?: Record<ISODate, DoctorNote>;
 }
 
 /**
@@ -72,9 +66,6 @@ export function ctxFor(
     person.maxNights = patch.maxNights ?? null;
     for (const [date, code] of Object.entries(patch.pinned ?? {})) {
       (data.cells[date] ??= {})[person.id] = { code, pinned: true };
-    }
-    for (const [date, note] of Object.entries(patch.doctor ?? {})) {
-      (data.doctor[date] ??= {})[person.id] = note;
     }
     if (patch.nextDay !== undefined) {
       const after = `${addMonths(month, 1)}-01`;
@@ -150,14 +141,14 @@ export function rules(ev: MonthEval, id: RuleId): Finding[] {
 /**
  * How much of a rule there is in an evaluation. For a wish: its penalties divided by its weight in
  * `ctx`, so that the number does not depend on the level of the wish; a wish switched off (weight
- * 0) has no units. For a must (M1 to M13) and for the strong wish S1, whose penalty is a fixed tier
- * and no wish's weight, it counts findings, not units: one M1 finding can stand for several
+ * 0) has no units. For a must, whose penalty is a fixed tier and no wish's weight, it counts findings,
+ * not units: one M1 finding can stand for several
  * missing people (its penalty is GAP times the number missing), so a caller who wants people sums
  * penalty / GAP.
  */
 export function units(ev: MonthEval, ctx: MonthContext, id: RuleId): number {
   const found = rules(ev, id);
-  if (id.startsWith('M') || id === 'S1') return found.length;
+  if (id.startsWith('M')) return found.length;
   const weight = ctx.weights[id as WishId];
   return weight === 0 ? 0 : found.reduce((sum, f) => sum + f.penalty, 0) / weight;
 }

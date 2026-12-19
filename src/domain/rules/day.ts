@@ -1,4 +1,4 @@
-import { CODE_NAMES, Code, TWELVE_CODES, WEEKDAY_CODES } from '../codes';
+import { CODE_NAMES, TWELVE_CODES, WEEKDAY_CODES } from '../codes';
 import type { MonthContext } from '../context';
 import type { ShiftName } from '../types';
 import type { DayStats, Sink } from './types';
@@ -8,7 +8,7 @@ import { GAP, HARD } from './weights';
  * Rule M1 for day `d` (an index in `ctx.days`, at least `ctx.first`): every shift of the day's
  * type has between `coverage.min` and `coverage.max` people. The weekday shifts are asked for on a
  * weekday, R12 and N12 on a 12-hour day. A missing person scores GAP, an extra one HARD. Everyone
- * in `rows` counts, in the team that day or not: M3 is what reports a shift outside it.
+ * in `rows` counts, in the team that day or not.
  *
  * The result depends only on how many people hold each code that day, never on who: `SearchState`
  * relies on that when it skips evaluating the days again after a swap move.
@@ -26,13 +26,11 @@ export function evaluateDay(
   const { coverage } = ctx.settings;
   let score = 0;
   let units = 0;
-  let r2 = 0;
 
   for (let k = 0; k < codes.length; k++) {
     const code = codes[k];
     let count = 0;
     for (let q = 0; q < rows.length; q++) if (rows[q][d] === code) count++;
-    if (code === Code.R2) r2 = count;
 
     const { min, max } = coverage[CODE_NAMES[code] as ShiftName];
     if (count < min) {
@@ -66,5 +64,5 @@ export function evaluateDay(
     }
   }
 
-  return { score, stats: { r2, mustUnits: units } };
+  return { score, stats: { mustUnits: units } };
 }

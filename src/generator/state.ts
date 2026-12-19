@@ -1,7 +1,6 @@
 import { Code } from '../domain/codes';
 import type { MonthContext } from '../domain/context';
 import { evaluateDay } from '../domain/rules/day';
-import { evaluateGlobal } from '../domain/rules/global';
 import { evaluatePerson } from '../domain/rules/person';
 import type { DayStats, PersonStats } from '../domain/rules/types';
 import type { Move } from './moves';
@@ -10,10 +9,9 @@ import type { Move } from './moves';
  * A month being searched: its rows, and the score and the must units that `evaluateMonth` gives
  * them, kept up to date move by move.
  *
- * It caches the score and the stats of each person and of each day of the month, and the score of
- * the global wishes. `tryMove` writes the cells of a move, evaluates again only the people and the
- * days whose cells it changed, and then the global wishes, which compare everyone's stats. After
- * it, `commit` keeps the move or `revert` undoes it. The score is never accumulated from deltas:
+ * It caches the score and the stats of each person and of each day of the month. `tryMove` writes
+ * the cells of a move and evaluates again only the people and the days whose cells it changed.
+ * After it, `commit` keeps the move or `revert` undoes it. The score is never accumulated from deltas:
  * it is the sum of the cached parts, added up in the order in which `evaluateMonth` adds them, so
  * it equals a full evaluation of the rows however many moves have been made.
  *
@@ -39,7 +37,6 @@ export class SearchState {
   private readonly personStats: PersonStats[];
   private readonly dayScores: Float64Array;
   private readonly dayStats: DayStats[];
-  private globalScore = 0;
   private total = 0;
   private units = 0;
 
@@ -57,7 +54,6 @@ export class SearchState {
   private readonly touchedDay: Int32Array;
   private readonly oldDayScore: Float64Array;
   private readonly oldDayStats: DayStats[];
-  private oldGlobalScore = 0;
 
   /** Copies `rows`. `fixed` is kept as it is, and must not change while the state is in use. */
   constructor(ctx: MonthContext, rows: Uint8Array[], fixed: Uint8Array[]) {
@@ -203,7 +199,6 @@ export class SearchState {
       this.dayScores[i] = this.oldDayScore[k];
       this.dayStats[i] = this.oldDayStats[k];
     }
-    this.globalScore = this.oldGlobalScore;
     this.forget();
     this.sum();
   }
@@ -263,7 +258,7 @@ export class SearchState {
     this.oldDayStats[k] = this.dayStats[i];
   }
 
-  /** Evaluates the touched people and days again, then the global wishes, and adds up. */
+  /** Evaluates the touched people and days again, and adds up. */
   private rescore(): void {
     const { ctx, rows } = this;
     for (let k = 0; k < this.touchedPersons; k++) {
@@ -278,8 +273,6 @@ export class SearchState {
       this.dayScores[i] = result.score;
       this.dayStats[i] = result.stats;
     }
-    this.oldGlobalScore = this.globalScore;
-    this.globalScore = evaluateGlobal(ctx, this.personStats, this.dayStats);
     this.sum();
   }
 
@@ -295,11 +288,10 @@ export class SearchState {
       this.dayScores[i] = result.score;
       this.dayStats[i] = result.stats;
     }
-    this.globalScore = evaluateGlobal(ctx, this.personStats, this.dayStats);
     this.sum();
   }
 
-  /** Adds up the cached parts as `evaluateMonth` does: the people, then the days, then the rest. */
+  /** Adds up the cached parts as `evaluateMonth` does: the people, then the days. */
   private sum(): void {
     let score = 0;
     let units = 0;
@@ -311,7 +303,7 @@ export class SearchState {
       score += this.dayScores[i];
       units += this.dayStats[i].mustUnits;
     }
-    this.total = score + this.globalScore;
+    this.total = score;
     this.units = units;
   }
 

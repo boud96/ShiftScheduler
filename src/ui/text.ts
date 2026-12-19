@@ -209,27 +209,12 @@ export const RULES_SCREEN = {
 
 /**
  * What each wish is called on the Rules screen, in the order of the screen: it lists the wishes in
- * the order of these keys. W5a is not `Cíl 12h směn za měsíc`, as the plan has it: the number of
- * 12-hour shifts is called that, and two controls must not share a name. W3 is named after what
- * it charges: two days off after six working days is the must M10, not the wish.
+ * the order of these keys.
  */
 export const WISH_LABELS: Record<WishId, string> = {
   W1: 'Co nejméně přesčasů',
-  W2: 'Stejná směna 4–5 dní v řadě',
-  W3: 'Nejvýš 5 dní v kuse, pak 2 dny volna',
-  W4a: 'Noční v delších blocích',
   W4b: 'Před nočními volno (a předtím R2, O20 nebo O)',
   W4c: 'Po nočních 2 dny volna',
-  W4d: 'Noční podle ochoty',
-  W5a: 'Držet se cíle 12h směn',
-  W5b: 'Celé víkendy podle přání',
-  W5c: 'Volno po víkendu podle přání',
-  W5d: 'Vedle R12 jen R1 nebo R2',
-  W6: 'Oblíbené směny',
-  W7: 'Férovost napříč měsíci',
-  W8: 'Neoblíbené směny rovnoměrně',
-  W9: 'Vyrovnané dny (R2)',
-  W10: 'Směna mimo návštěvu lékaře',
 };
 
 /** An option of a select, and the value that it stands for. */

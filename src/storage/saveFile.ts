@@ -189,7 +189,7 @@ function completePerson(given: Json & { id: string; name: string }): Person {
  * months and the notes they are kept as they are. A file the app wrote always passes.
  *
  * Version 1, which Phase 1 wrote, is opened too. It differs from version 2 only by what it lacks:
- * the doctor's notes, the limits of a person, three settings and the wish W10. All of them are
+ * the doctor's notes, the limits of a person and three settings. All of them are
  * completed from the defaults (no notes, no limits), and the result is of the current version, so
  * the next save writes version 2.
  */

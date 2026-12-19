@@ -45,23 +45,7 @@ export interface Person {
   startingCounts: FairnessCounts;
 }
 
-export type WishId =
-  | 'W1'
-  | 'W2'
-  | 'W3'
-  | 'W4a'
-  | 'W4b'
-  | 'W4c'
-  | 'W4d'
-  | 'W5a'
-  | 'W5b'
-  | 'W5c'
-  | 'W5d'
-  | 'W6'
-  | 'W7'
-  | 'W8'
-  | 'W9'
-  | 'W10';
+export type WishId = 'W1' | 'W4b' | 'W4c';
 /** How much a wish matters: 0 switches it off, 5 is the strongest. */
 export type Level = 0 | 1 | 2 | 3 | 4 | 5;
 

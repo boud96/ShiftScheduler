@@ -1166,22 +1166,6 @@ describe("the doctor's note", () => {
     expect((app.data as AppData).doctor).toStrictEqual({});
   });
 
-  it('reaches the rules: a collision with the note is a quiet finding, not a line', async () => {
-    const data = calm();
-    data.settings.wishLevels.W10 = 3;
-    put(data, MONDAY, 'A', 'R1', true); // 6:00-14:00
-    renderMonth(data);
-    await openForm('A', MONDAY);
-    await typeTimes('08:00', '12:00');
-    await userEvent.click(button('Uložit lékaře'));
-    const { findings } = vi.mocked(evaluateMonth).mock.results.at(-1)?.value as ReturnType<
-      typeof evaluateMonth
-    >;
-    expect(findings.filter((f) => f.rule === 'W10' && f.quiet === true)).toHaveLength(1);
-    expect(lines()).toEqual([]);
-    expect(checks().getByText('Musí: 0 · Přání: 0')).toBeInTheDocument();
-  });
-
   it('works under StrictMode, which renders everything twice', async () => {
     render(
       <StrictMode>
@@ -1707,40 +1691,20 @@ describe('the coverage row', () => {
 
 /**
  * C has an O on 31 December and an R12 on 1 January: only 8 h of rest, so one must is broken. A
- * has one 12-hour shift more than the rest in the counts brought in, so one wish is shown.
+ * has an R1 on 4 January and an N on the 5th, with no day off between: so one wish (W4b) is shown.
  */
 function oneMustOneWish(): AppData {
   const data = calm();
-  data.settings.wishLevels.W7 = 3;
-  data.people[0].startingCounts.twelve = 2;
+  data.settings.wishLevels.W4b = 3;
+  put(data, '2027-01-04', 'A', 'R1');
+  put(data, '2027-01-05', 'A', 'N');
   put(data, '2026-12-31', 'C', 'O');
   put(data, '2027-01-01', 'C', 'R12');
-  return data;
-}
-
-/** Three people on R2 on each of `dates`: days far from the mean of R2, a wish of the team (W9). */
-function crowdedR2(...dates: ISODate[]): AppData {
-  const data = calm();
-  data.settings.wishLevels.W9 = 3;
-  for (const date of dates) for (const person of ['A', 'B', 'C']) put(data, date, person, 'R2');
   return data;
 }
 
 const M2_LINE = 'Operátor C · 1. 1.: R12 hned po O: jen 8 h odpočinku (min. 12 h)';
-const W7_LINE = 'Operátor A: víc dvanáctihodinových směn než ostatní';
-const S1_LINE = 'Operátor A · 27. 1.: noční směna, ale noční nechce';
-
-/**
- * One line of each kind: a must (M2 for C), a wish on the 4th (W9, three people on R2) and, later
- * in the month, a strong wish: A never works nights, and has an N on the 27th.
- */
-function strongBetween(): AppData {
-  const data = crowdedR2(MONDAY);
-  put(data, '2026-12-31', 'C', 'O');
-  put(data, '2027-01-01', 'C', 'R12');
-  put(data, '2027-01-27', 'A', 'N');
-  return data;
-}
+const W4B_LINE = 'Operátor A · 4. 1.: před nočními chybí den volna';
 
 describe('Kontrola', () => {
   it('is a region with a heading, and the number of musts and wishes', () => {
@@ -1752,7 +1716,7 @@ describe('Kontrola', () => {
 
   it('lists the musts first, then the wishes', () => {
     renderMonth(oneMustOneWish());
-    expect(lines()).toEqual([M2_LINE, W7_LINE]);
+    expect(lines()).toEqual([M2_LINE, W4B_LINE]);
   });
 
   it('colours a must red and a wish amber', () => {
@@ -1762,56 +1726,16 @@ describe('Kontrola', () => {
     expect(wish).toHaveAttribute('data-severity', 'wish');
   });
 
-  it('a strong wish is listed before the wishes, and after the musts, whatever the days', () => {
-    renderMonth(strongBetween());
-    // The wish is on the 4th and the strong wish on the 27th: the order is not the days'.
-    expect(lines()).toEqual([M2_LINE, S1_LINE, '4. 1.: nevyrovnaný počet R2']);
-  });
-
-  it('counts a strong wish as a wish in the summary', () => {
-    renderMonth(strongBetween());
-    expect(checks().getByText('Musí: 1 · Přání: 2')).toBeInTheDocument();
-  });
-
-  it('colours a strong wish amber like the wishes, and marks it as strong', () => {
-    renderMonth(strongBetween());
-    const [must, strong, wish] = checks().getAllByRole('button');
-    expect(must).toHaveAttribute('data-severity', 'must');
-    expect(strong).toHaveAttribute('data-severity', 'wish'); // amber, not the red of a must
-    expect(strong).toHaveAttribute('data-strong');
-    expect(wish).toHaveAttribute('data-severity', 'wish');
-    expect(must).not.toHaveAttribute('data-strong');
-    expect(wish).not.toHaveAttribute('data-strong');
-  });
-
-  it('lists a strong wish alone as a wish, and outlines its cell when picked', async () => {
-    const data = calm();
-    put(data, '2027-01-27', 'A', 'N'); // A never works nights
-    renderMonth(data);
-    expect(lines()).toEqual([S1_LINE]);
-    expect(checks().getByText('Musí: 0 · Přání: 1')).toBeInTheDocument();
-    expect(cell('A', '2027-01-27')).not.toHaveClass('must'); // a wish gets no red outline
-    await userEvent.click(checks().getByText(S1_LINE));
-    expect(cell('A', '2027-01-27')).toHaveClass('flagged');
-  });
-
-  it('goes when the night does', async () => {
-    const data = calm();
-    put(data, '2027-01-27', 'A', 'N');
-    renderMonth(data);
-    await choose('A', '2027-01-27', 'Vymazat');
-    expect(lines()).toEqual([]);
-  });
-
   it('puts the musts of every kind before every wish, whatever the day', () => {
     const data = oneMustOneWish();
-    put(data, '2027-01-28', 'D', 'R12'); // a must late in the month: a Thursday is no 12-hour day
+    put(data, '2027-01-28', 'D', 'N'); // a must late in the month: a night before a request
+    put(data, '2027-01-29', 'D', 'x');
     renderMonth(data);
     const found = lines();
     expect(found).toHaveLength(3);
-    expect(found.at(-1)).toBe(W7_LINE);
+    expect(found.at(-1)).toBe(W4B_LINE);
     expect(found[0]).toBe(M2_LINE);
-    expect(found[1]).toBe('Operátor D · 28. 1.: R12 nepatří na všední den');
+    expect(found[1]).toBe('Operátor D · 28. 1.: noční N končí ráno v den, kdy je x');
   });
 
   it('names the person and the first day of the month that the finding touches', async () => {
@@ -1882,56 +1806,6 @@ describe('Kontrola', () => {
     const twelve = lines().filter((line) => /: chybí R12$/.test(line ?? ''));
     expect(twelve).toHaveLength(11); // and one for each 12-hour day
     expect(new Set(twelve).size).toBe(11);
-  });
-
-  it('keeps the message alone for a finding about the team that names no day', () => {
-    // O20 is disliked by A, D and F (W8): A works it twice and they do not. No person, no day.
-    const data = calm();
-    data.settings.wishLevels.W8 = 3;
-    put(data, MONDAY, 'A', 'O20');
-    put(data, '2027-01-05', 'A', 'O20');
-    renderMonth(data);
-    expect(lines()).toEqual(['směny O20 rozdělené nerovnoměrně mezi ty, kdo je nemají rádi']);
-    expect(checks().getByText('Musí: 0 · Přání: 1')).toBeInTheDocument();
-  });
-
-  it('reads the date once for a wish about the team that names a day', () => {
-    renderMonth(crowdedR2(MONDAY));
-    expect(lines()).toEqual(['4. 1.: nevyrovnaný počet R2']);
-    expect(checks().getByText('Musí: 0 · Přání: 1')).toBeInTheDocument();
-  });
-
-  it('lists the dates of every day that a wish about the team names, in day order', () => {
-    renderMonth(crowdedR2('2027-01-11', MONDAY));
-    expect(lines()).toEqual(['4. 1., 11. 1.: nevyrovnaný počet R2']);
-  });
-
-  it('writes the month of a date as a number, however many digits', () => {
-    renderMonth(crowdedR2('2027-10-04'), '2027-10');
-    expect(lines()).toEqual(['4. 10.: nevyrovnaný počet R2']);
-  });
-
-  it('hides a finding that only explains the score, and does not count it', () => {
-    const data = calm();
-    data.settings.wishLevels.W7 = 3;
-    data.people[0].startingCounts.twelve = 1; // under 1 above the mean: a quiet W7 for everyone
-    renderMonth(data);
-    expect(evaluateMonth).toHaveBeenCalled();
-    const { findings } = vi.mocked(evaluateMonth).mock.results[0].value as ReturnType<
-      typeof evaluateMonth
-    >;
-    expect(findings.filter((f) => f.quiet === true)).toHaveLength(8); // the engine has them
-    expect(lines()).toEqual([]);
-    expect(checks().getByText('Musí: 0 · Přání: 0')).toBeInTheDocument();
-  });
-
-  it('shows the same finding once it is more than 1 above the mean, and counts it', () => {
-    const data = calm();
-    data.settings.wishLevels.W7 = 3;
-    data.people[0].startingCounts.twelve = 2;
-    renderMonth(data);
-    expect(lines()).toEqual([W7_LINE]);
-    expect(checks().getByText('Musí: 0 · Přání: 1')).toBeInTheDocument();
   });
 
   it('counts the findings, not the units: three people on R1 are one must', () => {
@@ -2020,37 +1894,16 @@ describe('the checks of a month', () => {
     expect(textOf({ person: 1, days: [10] })).toBe('Operátor B · 4. 1.: přesčas 1 h');
   });
 
-  it('put the strong wishes between the musts and the other wishes, in any order', () => {
-    const must: Finding = { ...finding, rule: 'M6', severity: 'must', message: 'chybí h' };
-    const strong: Finding = { ...finding, rule: 'S1', strong: true, message: 'noční' };
-    const early: Finding = { ...finding, message: 'brzy', days: [8] };
-    // Each group keeps the order it came in: the wishes are `early`, then `finding`.
-    const checks = checksOf([early, finding, strong, must], ctx(), names);
-    expect(checks.map((check) => check.finding.message)).toEqual([
-      'chybí h',
-      'noční',
-      'brzy',
-      'přesčas 1 h',
-    ]);
-  });
-
   it('take the order of the tiers from the engine, not from a copy of its rule', () => {
     const must: Finding = { ...finding, rule: 'M6', severity: 'must', message: 'chybí h' };
-    const strong: Finding = { ...finding, rule: 'S1', strong: true, message: 'noční' };
-    // The engine with its tiers turned round: wishes, then strong wishes, then musts.
+    // The engine with its tiers turned round: wishes, then musts.
     const real = engine.tier;
-    vi.spyOn(engine, 'tier').mockImplementation((f) => 2 - real(f));
-    const checks = checksOf([must, strong, finding], ctx(), names);
+    vi.spyOn(engine, 'tier').mockImplementation((f) => 1 - real(f));
+    const checks = checksOf([must, finding], ctx(), names);
     const messages = checks.map((check) => check.finding.message);
-    expect(messages).toEqual(['přesčas 1 h', 'noční', 'chybí h']);
+    expect(messages).toEqual(['přesčas 1 h', 'chybí h']);
   });
 
-  it('leave out the quiet findings and put the musts first', () => {
-    const must: Finding = { ...finding, rule: 'M6', severity: 'must', message: 'chybí h' };
-    const quiet: Finding = { ...finding, rule: 'W7', message: 'tiše', quiet: true };
-    const checks = checksOf([finding, quiet, must], ctx(), names);
-    expect(checks.map((check) => check.finding.message)).toEqual(['chybí h', 'přesčas 1 h']);
-  });
 });
 
 describe('the outlines in the grid', () => {
@@ -2072,25 +1925,14 @@ describe('the outlines in the grid', () => {
     expect(cell('C', '2027-01-01')).toHaveClass('must');
   });
 
-  it('are given for every 12-hour shift of the person, for too many of them', () => {
-    const data = calm();
-    for (const date of ['2027-01-02', '2027-01-03', '2027-01-09', '2027-01-10']) {
-      put(data, date, 'D', 'R12');
-    }
-    renderMonth(data);
-    expect(lines()).toEqual(['Operátor D · 2. 1.: 4 dvanáctihodinové směny (max. 3)']);
-    for (const date of ['2027-01-02', '2027-01-03', '2027-01-09', '2027-01-10']) {
-      expect(cell('D', date)).toHaveClass('must');
-    }
-    expect(cell('D', '2027-01-16')).not.toHaveClass('must');
-  });
-
   it('are not given for a wish, though the wish names days', () => {
     const data = calm();
-    data.settings.wishLevels.W2 = 3; // a block of one shift should last 4 days
-    put(data, '2027-01-05', 'A', 'R1'); // one day of R1 and no more
+    data.settings.wishLevels.W4b = 3;
+    put(data, '2027-01-04', 'A', 'R1'); // a night on the next day, with no day off before it
+    put(data, '2027-01-05', 'A', 'N');
     renderMonth(data);
-    expect(lines()).toEqual(['Operátor A · 5. 1.: krátký blok R1 (jen 1 den)']);
+    expect(lines()).toEqual([W4B_LINE]);
+    expect(cell('A', '2027-01-04')).not.toHaveClass('must');
     expect(cell('A', '2027-01-05')).not.toHaveClass('must');
   });
 
@@ -2123,18 +1965,19 @@ describe('selecting a line of Kontrola', () => {
     expect(cell('C', '2027-01-01')).not.toHaveClass('flagged');
 
     await userEvent.click(line(M2_LINE));
-    await userEvent.click(line(W7_LINE));
+    await userEvent.click(line(W4B_LINE));
     expect(line(M2_LINE)).toHaveAttribute('aria-pressed', 'false');
-    expect(line(W7_LINE)).toHaveAttribute('aria-pressed', 'true');
+    expect(line(W4B_LINE)).toHaveAttribute('aria-pressed', 'true');
     expect(cell('C', '2027-01-01')).not.toHaveClass('flagged');
   });
 
   it('gives the cells of a wish an amber outline too, and not a red one', async () => {
     const data = calm();
-    data.settings.wishLevels.W2 = 3;
-    put(data, '2027-01-05', 'A', 'R1');
+    data.settings.wishLevels.W4b = 3;
+    put(data, '2027-01-04', 'A', 'R1');
+    put(data, '2027-01-05', 'A', 'N');
     renderMonth(data);
-    await userEvent.click(line('Operátor A · 5. 1.: krátký blok R1 (jen 1 den)'));
+    await userEvent.click(line(W4B_LINE));
     expect(cell('A', '2027-01-05')).toHaveClass('flagged');
     expect(cell('A', '2027-01-05')).not.toHaveClass('must');
     expect(cell('A', '2027-01-06')).not.toHaveClass('flagged');
@@ -2156,11 +1999,11 @@ describe('selecting a line of Kontrola', () => {
     expect(cell('C', '2027-01-01')).not.toHaveClass('flagged');
   });
 
-  it('marks the person of a finding that has no cell, by their name', async () => {
+  it('marks the person of a finding by their name', async () => {
     renderMonth(oneMustOneWish());
     const name = screen.getByRole('rowheader', { name: 'Operátor A' });
     expect(name).not.toHaveClass('flagged');
-    await userEvent.click(line(W7_LINE));
+    await userEvent.click(line(W4B_LINE));
     expect(name).toHaveClass('flagged');
     expect(screen.getByRole('rowheader', { name: 'Operátor C' })).not.toHaveClass('flagged');
   });
@@ -2178,21 +2021,12 @@ describe('selecting a line of Kontrola', () => {
     expect(cell('A', MONDAY)).not.toHaveClass('flagged');
   });
 
-  it('marks each day that a line about the team names, in the coverage row', async () => {
-    renderMonth(crowdedR2(MONDAY, '2027-01-11'));
-    await userEvent.click(line('4. 1., 11. 1.: nevyrovnaný počet R2'));
-    for (const date of [MONDAY, '2027-01-11']) {
-      expect(screen.getByTestId(`coverage-${date}`)).toHaveClass('flagged');
-    }
-    expect(screen.getByTestId('coverage-2027-01-05')).not.toHaveClass('flagged');
-  });
-
   it('is cleared when the month changes', async () => {
     renderMonth(oneMustOneWish());
-    await userEvent.click(line(W7_LINE));
+    await userEvent.click(line(W4B_LINE));
     await next();
     await previous();
-    expect(line(W7_LINE)).toHaveAttribute('aria-pressed', 'false');
+    expect(line(W4B_LINE)).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('is a button that the keyboard reaches', async () => {

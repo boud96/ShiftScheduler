@@ -1,19 +1,10 @@
 import { MINUTES_PER_DAY, addDays } from '../calendar';
-import {
-  CODE_NAMES,
-  Code,
-  isAbsence,
-  isNight,
-  isShift,
-  isTwelveShift,
-  isWeekdayShift,
-} from '../codes';
+import { CODE_NAMES, Code, isAbsence, isNight, isShift } from '../codes';
 import type { EnginePerson, MonthContext } from '../context';
-import { fmtH, nightShifts, shortDate, twelveShifts, weekendShifts } from '../format';
+import { fmtH, shortDate, weekendShifts } from '../format';
 import type { Settings, ShiftName } from '../types';
-import { monthNights } from './personWishes';
 import type { MustId, PersonStats, Sink } from './types';
-import { BELOW_FPD, HARD, STRONG, WEEKEND_SHORT } from './weights';
+import { BELOW_FPD, HARD, WEEKEND_SHORT } from './weights';
 
 /** A shortfall this small (in hours) is rounding noise in the sum of the hours, not a shortfall. */
 const FPD_TOLERANCE = 1e-9;
@@ -45,39 +36,14 @@ function report(
   sink({ rule, severity: 'must', person, days, message, penalty });
 }
 
-/** Hands a finding of the strong wish S1 to the sink. Call it only when there is a sink. */
-function reportStrong(
-  sink: Sink,
-  person: number,
-  days: number[],
-  message: string,
-  penalty: number,
-): void {
-  sink({ rule: 'S1', severity: 'wish', person, days, message, penalty, strong: true });
-}
-
 /**
- * The 12-hour shifts of the month that count, for the cells M5 (and W5a) point at: the shifts of
- * person `p` in `row`, but not the claimed holiday shifts, which are extra.
- */
-export function twelveDays(ctx: MonthContext, p: number, row: Uint8Array): number[] {
-  const { claimed } = ctx.people[p];
-  const found: number[] = [];
-  for (let i = ctx.first; i < ctx.days.length; i++) {
-    if (isTwelveShift(row[i]) && claimed[i] === 0) found.push(i);
-  }
-  return found;
-}
-
-/**
- * Rules M2 to M6, M8, M12 and M13, and the strong wish S1, for person `p`, whose month `row` has
- * been counted into `stats` already (M5, M6, M12 and M13 read `twelve`, `claimedTwelve`, `hours`
- * and `nights`). Adds the person's must units to `stats.mustUnits` and returns their score. S1
- * adds its penalty to the score, but no must unit.
+ * Rules M2, M4, M6 and M12 for person `p`, whose month `row` has been counted into `stats` already
+ * (M6 and M12 read `twelve`, `claimedTwelve` and `hours`). Adds the person's must units to
+ * `stats.mustUnits` and returns their score.
  *
- * A claimed holiday shift is extra: M5 and M12 count the 12-hour shifts of the month without them
- * (`twelve - claimedTwelve`). M5 follows the person's own maximum (`EnginePerson.maxTwelve`), and
- * M12 asks no more weekend shifts than that maximum allows.
+ * A claimed holiday shift is extra: M12 counts the 12-hour shifts of the month without them
+ * (`twelve - claimedTwelve`), and asks no more weekend shifts than the person's maximum of 12-hour
+ * shifts (`EnginePerson.maxTwelve`) allows.
  *
  * Rules that look at two days read the last tail day for day 1, but only a finding that touches a
  * day of the month counts. They read the day after the month too, for the pair that its last day
@@ -96,7 +62,6 @@ export function personMusts(
   const { shifts } = settings;
   const person = ctx.people[p];
   const minRest = settings.minRestHours * 60;
-  const neverNights = person.prefs.nights === 'never';
   let score = 0;
   let units = 0;
 
@@ -105,35 +70,6 @@ export function personMusts(
     const a = row[i - 1];
 
     if (isShift(b)) {
-      // M3: no shift on a day outside the person's time in the team.
-      if (person.active[i] === 0) {
-        score += HARD;
-        units++;
-        if (sink !== undefined) {
-          report(sink, 'M3', p, [i], `${CODE_NAMES[b]} mimo období, kdy je v týmu`, HARD);
-        }
-      }
-
-      // S1: a night shift for someone who never works nights is a strong wish, not a must: it
-      // costs STRONG and adds no must unit.
-      if (neverNights && isNight(b)) {
-        score += STRONG;
-        if (sink !== undefined) {
-          reportStrong(sink, p, [i], 'noční směna, ale noční nechce', STRONG);
-        }
-      }
-
-      // M8: weekday shifts on weekdays, R12 and N12 on 12-hour days.
-      const weekday = days[i].dayType === 'weekday';
-      if (weekday ? isTwelveShift(b) : isWeekdayShift(b)) {
-        score += HARD;
-        units++;
-        if (sink !== undefined) {
-          const where = weekday ? 'všední den' : 'víkend ani svátek';
-          report(sink, 'M8', p, [i], `${CODE_NAMES[b]} nepatří na ${where}`, HARD);
-        }
-      }
-
       // M2: rest between a shift and the shift of the next day.
       if (isShift(a)) {
         const rest = restBetween(shifts, a, b);
@@ -193,20 +129,8 @@ export function personMusts(
     }
   }
 
-  // M5: at most `maxTwelve` 12-hour shifts, HARD for each one over. A claimed holiday shift is
-  // extra and counts toward nothing, so `counted` is also what M12 reads.
-  // `breaksHardMust` (generator/moves.ts) re-implements this rule and must change with it.
+  // The 12-hour shifts that count: a claimed holiday shift is extra and counts toward nothing.
   const counted = stats.twelve - stats.claimedTwelve;
-  const { maxTwelve } = person;
-  const excess = counted - maxTwelve;
-  if (excess > 0) {
-    score += HARD * excess;
-    units += excess;
-    if (sink !== undefined) {
-      const message = `${twelveShifts(counted)} (max. ${maxTwelve})`;
-      report(sink, 'M5', p, twelveDays(ctx, p, row), message, HARD * excess);
-    }
-  }
 
   // M6: hours at least the person's FPD, BELOW_FPD for each hour short.
   if (isBelowFpd(person, stats.hours)) {
@@ -220,9 +144,10 @@ export function personMusts(
   }
 
   // M12: at least `minWeekendShifts` weekend shifts, WEEKEND_SHORT for each one short, and one
-  // unit however many are short. The generator may leave it short when it must, like M6. The HARD
-  // maximum of 12-hour shifts wins over the minimum: nobody is asked for more weekend shifts than
-  // they may work, so a maximum below the minimum (the person's own, or a general one) lowers it.
+  // unit however many are short. The generator may leave it short when it must, like M6. Nobody is
+  // asked for more weekend shifts than their maximum of 12-hour shifts, so a maximum below the
+  // minimum (the person's own, or a general one) lowers it.
+  const { maxTwelve } = person;
   const minWeekend = Math.min(settings.minWeekendShifts, maxTwelve);
   const weekendShort = minWeekend - counted;
   if (weekendShort > 0) {
@@ -231,19 +156,6 @@ export function personMusts(
     if (sink !== undefined) {
       const message = `${weekendShifts(counted)} (min. ${minWeekend})`;
       report(sink, 'M12', p, [], message, WEEKEND_SHORT * weekendShort);
-    }
-  }
-
-  // M13: at most `maxNights` nights, if the person has a limit, HARD for each one over.
-  // `breaksHardMust` (generator/moves.ts) re-implements this rule and must change with it.
-  const { maxNights } = person;
-  if (maxNights !== null && stats.nights > maxNights) {
-    const over = stats.nights - maxNights;
-    score += HARD * over;
-    units += over;
-    if (sink !== undefined) {
-      const message = `${nightShifts(stats.nights)} (max. ${maxNights})`;
-      report(sink, 'M13', p, monthNights(ctx, row), message, HARD * over);
     }
   }
 

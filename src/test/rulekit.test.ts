@@ -22,20 +22,17 @@ describe('ctxFor', () => {
   });
   it('lays each patch over a default person', () => {
     const c = ctxFor('2027-02', [
-      { prefs: { nights: 'never' }, startingCounts: { twelve: 5 } },
+      { prefs: { nights: 'never' } },
       { activeFrom: '2027-02-15', activeTo: '2027-02-21' }, // Mon 15 - Sun 21
       {},
     ]);
     expect(c.people[0].prefs).toEqual({ ...newPerson('x', 'x').prefs, nights: 'never' });
-    expect(c.people[0].history).toEqual({ twelve: 5, nights: 0, holidayTwelve: 0, festive: 0 });
     expect(c.people[1].fpd).toBe(5 * 7.5);
     expect(c.people[2].prefs.nights).toBe('normal');
-    expect(c.people[2].history).toEqual({ twelve: 0, nights: 0, holidayTwelve: 0, festive: 0 });
   });
   it('resolves the limits of a patch, and takes none to be the general ones', () => {
-    const c = ctxFor('2027-02', [{ maxTwelve: 4, maxNights: 0 }, { maxTwelve: null }, {}]);
+    const c = ctxFor('2027-02', [{ maxTwelve: 4 }, { maxTwelve: null }, {}]);
     expect(c.people.map((p) => p.maxTwelve)).toEqual([4, 3, 3]);
-    expect(c.people.map((p) => p.maxNights)).toEqual([0, null, null]);
     const own = ctxFor('2027-02', [{ maxTwelve: 1 }], { maxTwelvePerMonth: 5 });
     expect(own.people[0].maxTwelve).toBe(1);
     expect(ctxFor('2027-02', [{}], { maxTwelvePerMonth: 5 }).people[0].maxTwelve).toBe(5);
@@ -64,28 +61,12 @@ describe('ctxFor', () => {
     expect(() => ctxFor('2027-02', [{ before: 'R1 R1 R1 R1 R1 R1 R1 R1' }])).toThrow('room for 7');
     expect(() => ctxFor('2027-02', [{ before: 'R3' }])).toThrow('Unknown code "R3"');
   });
-  it('stores the doctor notes of a patch, which reach the context as minutes, or -1 for none', () => {
-    // February 2027 starts on a Monday: the tail is Mon 25 to Sun 31 January (days 0 to 6), and
-    // Wed 3 February is day 9
-    const c = ctxFor('2027-02', [
-      { doctor: { '2027-02-03': { from: 480, to: 720 }, '2027-01-31': { from: 30, to: 90 } } },
-      { doctor: { '2027-02-03': { from: 900, to: 960 } } },
-      {},
-    ]);
-    const notes = (p: number) =>
-      Array.from(c.people[p].doctorFrom).flatMap((from, i) =>
-        from < 0 ? [] : [[i, from, c.people[p].doctorTo[i]]],
-      );
-    expect(notes(0)).toEqual([[6, 30, 90], [9, 480, 720]]);
-    expect(notes(1)).toEqual([[9, 900, 960]]);
-    expect(notes(2)).toEqual([]);
-  });
   it('lays the settings over the defaults', () => {
-    const wishLevels = { ...defaultSettings().wishLevels, W6: 5 as const };
+    const wishLevels = { ...defaultSettings().wishLevels, W4c: 5 as const };
     const c = ctxFor('2027-02', 1, { minRestHours: 10, wishLevels });
     expect(c.settings.minRestHours).toBe(10);
     expect(c.settings.maxTwelvePerMonth).toBe(3);
-    expect(c.weights.W6).toBe(BASE_WEIGHTS.W6 * 4);
+    expect(c.weights.W4c).toBe(BASE_WEIGHTS.W4c * 4);
   });
 });
 
@@ -140,24 +121,19 @@ describe('run, rules, units and noWishes', () => {
     const ev = run(c, rowsOf(c, ['O R1']));
     expect(rules(ev, 'M2').map((f) => f.rule)).toEqual(['M2']);
     expect(rules(ev, 'M6')).toHaveLength(1);
-    expect(rules(ev, 'M13')).toEqual([]);
+    expect(rules(ev, 'M9')).toEqual([]);
   });
   it('units counts the findings of a must, whatever their penalty', () => {
-    const ev = run(c, rowsOf(c, ['- - - - - R12 R12 | - - - - - R12 R12 | - - - - - R12']));
-    expect(rules(ev, 'M5')[0].penalty).toBe(2e9); // two shifts over the maximum, in one finding
-    expect(units(ev, c, 'M5')).toBe(1);
-    expect(units(ev, c, 'M13')).toBe(0);
-  });
-  it('units counts the findings of the strong wish S1 too, not penalties over a weight', () => {
-    const never = ctxFor('2027-02', [{ prefs: { nights: 'never' } }]);
-    const ev = run(never, rowsOf(never, ['N N - - - N12']));
-    expect(units(ev, never, 'S1')).toBe(3);
-    expect(units(run(c, rowsOf(c, ['N'])), c, 'S1')).toBe(0);
+    // O -> R1 leaves 8 h of rest: one finding of M2, however much HARD it is worth
+    const ev = run(c, rowsOf(c, ['O R1']));
+    expect(rules(ev, 'M2')[0].penalty).toBe(1e9);
+    expect(units(ev, c, 'M2')).toBe(1);
+    expect(units(ev, c, 'M9')).toBe(0);
   });
   it('units divides the penalties of a wish by its weight', () => {
     const ev = { ...run(c, rowsOf(c, [])), findings: [wish(30), wish(15)] };
     expect(units(ev, c, 'W1')).toBe(45 / BASE_WEIGHTS.W1);
-    expect(units(ev, c, 'W2')).toBe(0);
+    expect(units(ev, c, 'W4b')).toBe(0);
     const strong = ctxFor('2027-02', 1, { wishLevels: { ...defaultSettings().wishLevels, W1: 5 } });
     expect(units(ev, strong, 'W1')).toBe(45 / (BASE_WEIGHTS.W1 * 4));
   });

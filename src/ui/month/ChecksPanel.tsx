@@ -56,9 +56,8 @@ function lineOf(finding: Finding, ctx: MonthContext, names: readonly string[]): 
 }
 
 /**
- * The lines of the list for the findings of a month: those that are not quiet, in the order of the
- * engine's tiers (`tier`): the musts, then the strong wishes, then the other wishes. Each group
- * keeps the order of `findings`. `names` are the people of `ctx`.
+ * The lines of the list for the findings of a month, in the order of the engine's tiers (`tier`):
+ * the musts, then the wishes. Each group keeps the order of `findings`. `names` are the people of `ctx`.
  */
 export function checksOf(
   findings: readonly Finding[],
@@ -66,15 +65,13 @@ export function checksOf(
   names: readonly string[],
 ): Check[] {
   const seen = new Map<string, number>();
-  const checks = findings
-    .filter((finding) => finding.quiet !== true)
-    .map((finding): Check => {
-      const base = `${finding.rule}:${finding.person}:${finding.days.join(',')}:${finding.message}`;
-      const times = seen.get(base) ?? 0;
-      seen.set(base, times + 1);
-      const key = times === 0 ? base : `${base}#${times}`;
-      return { key, finding, text: lineOf(finding, ctx, names) };
-    });
+  const checks = findings.map((finding): Check => {
+    const base = `${finding.rule}:${finding.person}:${finding.days.join(',')}:${finding.message}`;
+    const times = seen.get(base) ?? 0;
+    seen.set(base, times + 1);
+    const key = times === 0 ? base : `${base}#${times}`;
+    return { key, finding, text: lineOf(finding, ctx, names) };
+  });
   // The sort is stable, so inside a tier the lines keep the order that `findings` has.
   return checks.sort((a, b) => tier(a.finding) - tier(b.finding));
 }
@@ -114,9 +111,7 @@ interface ChecksPanelProps {
 }
 
 /**
- * What the rules say about the month: the number of musts and of wishes, and a line for each. A
- * strong wish is a wish: it is counted with them and is amber like them, but its line is marked
- * (`data-strong`), and it comes before the others.
+ * What the rules say about the month: the number of musts and of wishes, and a line for each.
  */
 export function ChecksPanel({ checks, picked, onPick }: ChecksPanelProps) {
   const headingId = useId();
@@ -133,7 +128,6 @@ export function ChecksPanel({ checks, picked, onPick }: ChecksPanelProps) {
                 type="button"
                 className="month-check"
                 data-severity={check.finding.severity}
-                data-strong={check.finding.strong || undefined}
                 aria-pressed={check.key === picked}
                 onClick={() => onPick(check.key)}
               >

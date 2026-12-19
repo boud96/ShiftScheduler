@@ -1088,12 +1088,6 @@ h1 {
   border-left-color: var(--wish);
 }
 
-/* A strong wish is amber like the wishes, with a wider bar: it comes before them in the list. */
-.month-check[data-strong] {
-  padding-left: 6px;
-  border-left-width: 8px;
-}
-
 .month-check[aria-pressed='true'] {
   font-weight: 600;
   background: var(--warn-bg);

@@ -19,21 +19,19 @@ const c = ctxFor('2027-02', 1);
 const five = '- - - - - R12 R12 | - - - - - R12 R12 | - - - - - R12';
 
 describe('PersonStats', () => {
-  // January 2027: Fri 1 Jan is a holiday and a festive day. The tail is Fri 25 Dec to Thu 31 Dec
-  // 2026, with the 25th and 26th holidays and the 25th, 26th and 31st festive days.
+  // January 2027: Fri 1 Jan is a holiday. The tail is Fri 25 Dec to Thu 31 Dec 2026, with the 25th
+  // and 26th holidays.
   const j = ctxFor('2027-01', 1);
   const month = 'N12 R12 R12 | R1 R2 O20 O | N';
   const tail = 'R12 N12 R12 - - - N12';
 
-  it('counts hours, shifts, nights, holiday and festive shifts of the month', () => {
+  it('counts hours, shifts and nights of the month', () => {
     const { persons } = run(j, rowsOf(j, [month], [tail]));
     expect(persons[0]).toEqual({
       hours: 3 * 11.5 + 5 * 7.5,
       twelve: 3,
       claimedTwelve: 0, // nothing is pinned
       nights: 2, // N12 and N
-      holidayTwelve: 1, // N12 on 1 Jan
-      festive: 1, // 1 Jan
       perShift: [1, 1, 1, 1, 1], // R1, R2, O20, O, N
       // N12 -> R12 leaves no rest (M2), 72 h is below the FPD of 157.5 h (M6), Thu 31 Dec to Fri
       // 8 Jan are 9 days in a row, 3 over the maximum (M9), and the windows of 7 days from Fri 1
@@ -41,14 +39,12 @@ describe('PersonStats', () => {
       mustUnits: 1 + 1 + 3 + 2,
     });
   });
-  it('does not count the previous month, though it holds 12-hour shifts and festive days', () => {
+  it('does not count the previous month, though it holds 12-hour shifts', () => {
     const { persons } = run(j, rowsOf(j, [], [tail]));
     expect(persons[0]).toMatchObject({
       hours: 0,
       twelve: 0,
       nights: 0,
-      holidayTwelve: 0,
-      festive: 0,
     });
     expect(persons[0].perShift).toEqual([0, 0, 0, 0, 0]);
   });
@@ -57,22 +53,10 @@ describe('PersonStats', () => {
     const k = ctxFor('2027-01', [{ pinned: { '2026-12-25': 'R12', '2027-01-01': 'N12' } }]);
     expect(k.people[0].claimed[0]).toBe(1); // the context claims the tail day as well
     expect(run(k, rowsOf(k, ['N12 R12'], ['R12'])).persons[0])
-      .toMatchObject({ twelve: 2, claimedTwelve: 1, holidayTwelve: 1 }); // Sat 2 Jan is no holiday
+      .toMatchObject({ twelve: 2, claimedTwelve: 1 }); // Sat 2 Jan is no holiday
     // the claim stands on the shift in the row: with 1 Jan empty there is nothing to count
     expect(run(k, rowsOf(k, ['- R12'], ['R12'])).persons[0])
-      .toMatchObject({ twelve: 1, claimedTwelve: 0, holidayTwelve: 0 });
-  });
-  it('tells a holiday from a festive day', () => {
-    // Fri 26 and Mon 29 Mar 2027 are Good Friday and Easter Monday: holidays, but not festive days
-    const m = ctxFor('2027-03', 1);
-    const easter = [...Array(25).fill('-'), 'R12', '-', '-', 'N12'].join(' ');
-    expect(run(m, rowsOf(m, [easter])).persons[0])
-      .toMatchObject({ twelve: 2, holidayTwelve: 2, festive: 0 });
-    // Thu 31 Dec 2026 is a festive day, but not a holiday (here set to a 12-hour day)
-    const d = ctxFor('2026-12', 1, { dayTypeOverrides: { '2026-12-31': 'twelve' } });
-    const newYearsEve = [...Array(30).fill('-'), 'R12'].join(' ');
-    expect(run(d, rowsOf(d, [newYearsEve])).persons[0])
-      .toMatchObject({ twelve: 1, holidayTwelve: 0, festive: 1 });
+      .toMatchObject({ twelve: 1, claimedTwelve: 0 });
   });
   it('credits the hours of each code from the settings', () => {
     const shifts = { ...defaultSettings().shifts, R1: { start: 360, end: 840, hours: 8.25 } };
@@ -89,46 +73,45 @@ describe('PersonStats', () => {
 
 describe('DayStats and evaluateDay', () => {
   const t = ctxFor('2027-02', 3);
-  it('counts R2 on a weekday, and a missing person for each code short of its minimum', () => {
+  it('counts a missing person for each code short of its minimum', () => {
     const rows = rowsOf(t, ['R2', 'R2', 'R2']);
-    expect(evaluateDay(t, t.first, rows))
-      .toEqual({ score: 4 * GAP, stats: { r2: 3, mustUnits: 4 } });
+    expect(evaluateDay(t, t.first, rows)).toEqual({ score: 4 * GAP, stats: { mustUnits: 4 } });
   });
   it('scores HARD for each extra person and GAP for each missing one, and counts them all', () => {
     // two extra on R1; R2, O20, O and N missing
     expect(evaluateDay(t, t.first, rowsOf(t, ['R1', 'R1', 'R1']))).toEqual({
       score: 2 * HARD + 4 * GAP,
-      stats: { r2: 0, mustUnits: 6 },
+      stats: { mustUnits: 6 },
     });
     // nobody on R1, which wants three: three missing, besides the four other gaps
     const coverage = { ...defaultSettings().coverage, R1: { min: 3, max: 3 } };
     const k = ctxFor('2027-02', 3, { coverage });
     expect(evaluateDay(k, k.first, rowsOf(k, []))).toEqual({
       score: 7 * GAP,
-      stats: { r2: 0, mustUnits: 7 },
+      stats: { mustUnits: 7 },
     });
   });
   it('counts one unit for each missing or extra person on a 12-hour day', () => {
     const rows = rowsOf(t, ['- - - - - R12', '- - - - - R12']);
     expect(evaluateDay(t, t.first + 5, rows))
-      .toEqual({ score: HARD + GAP, stats: { r2: 0, mustUnits: 2 } });
+      .toEqual({ score: HARD + GAP, stats: { mustUnits: 2 } });
   });
-  it('asks nothing of a 12-hour day for the weekday shifts, and counts no R2 on it', () => {
+  it('asks nothing of a 12-hour day for the weekday shifts', () => {
     const rows = rowsOf(t, ['- - - - - R2']);
     expect(evaluateDay(t, t.first + 5, rows))
-      .toEqual({ score: 2 * GAP, stats: { r2: 0, mustUnits: 2 } });
+      .toEqual({ score: 2 * GAP, stats: { mustUnits: 2 } });
   });
   it('gives one DayStats per day of the month in evaluateMonth', () => {
     const ev = run(t, rowsOf(t, ['R2']));
     expect(ev.days).toHaveLength(28);
-    expect(ev.days[0]).toEqual({ r2: 1, mustUnits: 4 });
-    expect(ev.days[5]).toEqual({ r2: 0, mustUnits: 2 });
+    expect(ev.days[0]).toEqual({ mustUnits: 4 });
+    expect(ev.days[5]).toEqual({ mustUnits: 2 });
   });
 });
 
 describe('evaluatePerson', () => {
   it('uses the preferences, the FPD and the active days of person p', () => {
-    const t = ctxFor('2027-02', [{}, { prefs: { nights: 'never' } }, { activeFrom: '2027-02-15' }]);
+    const t = ctxFor('2027-02', [{}, {}, { activeFrom: '2027-02-15' }]);
     const row = rowsOf(t, ['N', 'N', 'N'])[0];
     const findingsOf = (p: number) => {
       const found: Finding[] = [];
@@ -140,11 +123,8 @@ describe('evaluatePerson', () => {
     // everyone is short of FPD (M6) and of the weekend minimum (M12) with a single night
     expect(mustsOf(0)).toEqual(['M12', 'M6']);
     expect(mustsOf(1)).toEqual(['M12', 'M6']);
-    expect(mustsOf(2)).toEqual(['M12', 'M3', 'M6']);
-    expect(evaluatePerson(t, 2, row).stats.mustUnits).toBe(3);
-    // a night of the person who never takes them is a strong wish, no must
-    expect(findingsOf(1).filter((f) => f.strong === true).map((f) => f.rule)).toEqual(['S1']);
-    expect(findingsOf(0).filter((f) => f.rule === 'S1')).toEqual([]);
+    expect(mustsOf(2)).toEqual(['M12', 'M6']);
+    expect(evaluatePerson(t, 2, row).stats.mustUnits).toBe(2);
   });
   it('measures person p against the FPD of person p', () => {
     const t = ctxFor('2027-02', [{}, { activeFrom: '2027-02-15' }]); // FPD 150 h and 75 h
@@ -160,14 +140,14 @@ describe('evaluatePerson', () => {
 });
 
 describe('the sink', () => {
-  // M2 (O -> R1), M8 (R12 on a Wednesday), M6 and, with one weekend shift too few, M12
-  const row = rowsOf(c, ['O R1 R12'])[0];
+  // M2 (O -> R1), M6 and, with no weekend shift, M12
+  const row = rowsOf(c, ['O R1 -'])[0];
   it('gets every finding of a person, and changes neither the score nor the stats', () => {
     const seen: Finding[] = [];
     const withSink = evaluatePerson(c, 0, row, (f) => seen.push(f));
     expect(withSink).toEqual(evaluatePerson(c, 0, row));
     const musts = seen.filter((f) => f.severity === 'must');
-    expect(musts.map((f) => f.rule).sort()).toEqual(['M12', 'M2', 'M6', 'M8']);
+    expect(musts.map((f) => f.rule).sort()).toEqual(['M12', 'M2', 'M6']);
   });
   it('gets every finding of a day, and changes nothing else', () => {
     const t = ctxFor('2027-02', 2);
@@ -197,7 +177,6 @@ describe('the sink', () => {
 
 describe('evaluateMonth', () => {
   it('sums the scores of the persons and the days, and counts the must units of both', () => {
-    // wishes off: the global wishes add a term of their own, which this sum leaves out
     const t = ctxFor('2027-02', 3, { wishLevels: noWishes() });
     const rows = rowsOf(t, ['R1 R2 O', 'O R1 - N', 'N12 - - - - R12']);
     const ev = evaluateMonth(t, rows);
@@ -234,19 +213,32 @@ describe('evaluateMonth', () => {
       .toEqual([['M6', 0], ['M6', 1], ['M12', 1]]);
   });
   it('scores what it lists: with the wishes off, the score is the sum of the penalties', () => {
-    // person 1 joins on Thu 4 Feb and never works nights
-    const joiner = { activeFrom: '2027-02-04', prefs: { nights: 'never' as const } };
-    const t = ctxFor('2027-02', [joiner, {}, {}], { wishLevels: noWishes() });
+    const t = ctxFor('2027-02', [{}, {}, {}], { wishLevels: noWishes() });
     const ev = run(t, rowsOf(t, [
-      'R1 N - N', // M3 on Mon and Tue, S1 on both nights, and no weekend shift: M12
-      `${five} | - - R12 R12`, // M5 and, on Tue and Wed, M8
-      'O R1 R12 - - - N12 N | N DOV', // M2, M8 on Wed, M4
+      'R1 N - N', // M4 on Wed, no weekend shift: M12
+      `${five} | - - R12 R12`, // R12 on weekdays: M1 on those days
+      'O R1 R12 - - - N12 N | N DOV', // M2, M4
     ]));
     const musts = ev.findings.filter((f) => f.severity === 'must');
-    expect(new Set(musts.map((f) => f.rule))).toEqual(
-      new Set(['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M8', 'M12']),
-    );
-    expect(ev.findings.filter((f) => f.rule === 'S1')).toHaveLength(2);
+    expect(new Set(musts.map((f) => f.rule))).toEqual(new Set(['M1', 'M2', 'M4', 'M6', 'M12']));
     expect(ev.score).toBeCloseTo(ev.findings.reduce((sum, f) => sum + f.penalty, 0), 3);
+  });
+});
+
+const KEPT = new Set(['M1', 'M2', 'M4', 'M6', 'M9', 'M10', 'M11', 'M12', 'W1', 'W4b', 'W4c']);
+
+describe('the rules of Phase 2', () => {
+  it('lists no rule that Phase 2 deletes, on a month built to break them', () => {
+    // Default settings. A never works nights and leaves the team on 20 February; A's strip has an
+    // R12 on a weekday (M8), a shift after the 20th (M3), more 12-hour shifts than
+    // maxTwelvePerMonth (M5) and a single N (S1, W4a, W4d). B and C alternate R1 and O20 (W2, W3)
+    // and share weekends and shifts unevenly.
+    const t = ctxFor('2027-02', [{ prefs: { nights: 'never' }, activeTo: '2027-02-20' }, {}, {}]);
+    const a = 'R12 R1 N - - R12 R12 | R12 - - - - R12 R12 | R12 R12 - - - - - | R1 R1 R1';
+    const b = 'R1 O20 R1 O20 R1 O20 R1 | O20 R1 O20 R1 O20 R1 O20 | R1 O20 R1 O20 - - - | - - - -';
+    const c = 'O20 R1 O20 R1 O20 R1 O20 | R1 O20 R1 O20 R1 O20 R1 | O20 R1 O20 R1 - - - | - - - -';
+    const found = run(t, rowsOf(t, [a, b, c])).findings.map((f) => f.rule);
+    expect(found).toContain('M1'); // the strips do break the rules that stay
+    expect(found.filter((rule) => !KEPT.has(rule))).toEqual([]);
   });
 });

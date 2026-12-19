@@ -58,10 +58,9 @@ describe('rulekit.rowsOf', () => {
 });
 
 describe('buildMonthGrid in detail', () => {
-  it('lays out the context: tail, then month, with weights, history and one row per person', () => {
+  it('lays out the context: tail, then month, with weights and one row per person', () => {
     const data = newAppData();
-    data.people[2].startingCounts = { twelve: 2, nights: 1, holidayTwelve: 0, festive: 1 };
-    data.settings.wishLevels.W6 = 5;
+    data.settings.wishLevels.W4c = 5;
     const before = structuredClone(data);
     const g = buildMonthGrid(data, '2027-01');
     const { ctx } = g;
@@ -72,10 +71,9 @@ describe('buildMonthGrid in detail', () => {
     expect(ctx.days.map((d) => d.inMonth)).toEqual([...Array(7).fill(false), ...Array(31).fill(true)]);
     expect(ctx.settings).toBe(data.settings);
     expect(ctx.weights).toEqual(effectiveWeights(data.settings.wishLevels));
-    expect(ctx.weights.W6).toBe(BASE_WEIGHTS.W6 * 4); // level 5 counts four times
+    expect(ctx.weights.W4c).toBe(BASE_WEIGHTS.W4c * 4); // level 5 counts four times
     expect(g.personIds).toEqual(data.people.map((p) => p.id));
     expect(ctx.people.map((p) => p.id)).toEqual(g.personIds);
-    expect(ctx.people[2].history).toEqual({ twelve: 2, nights: 1, holidayTwelve: 0, festive: 1 });
     expect(ctx.people[2].prefs).toEqual(data.people[2].prefs);
     expect(g.rows).toHaveLength(8);
     expect(g.fixed).toHaveLength(8);
@@ -285,13 +283,10 @@ describe('the last shift before the tail', () => {
   });
 });
 
-describe('the limits, claimed holidays, notes and history of each person', () => {
+describe('the limit and the claimed holidays of each person', () => {
   const peopleOf = (data: AppData, month = '2027-01') => buildMonthGrid(data, month).ctx.people;
   /** The indexes at which a mask holds 1. */
   const marked = (mask: Uint8Array) => Array.from(mask).flatMap((v, i) => (v === 1 ? [i] : []));
-  /** The [index, minutes] pairs of the days that have a note: the others hold -1. */
-  const notes = (minutes: Int16Array) =>
-    Array.from(minutes).flatMap((v, i) => (v === -1 ? [] : [[i, v]]));
 
   it('resolves maxTwelve from the person, else the settings', () => {
     const data = newAppData();
@@ -300,13 +295,6 @@ describe('the limits, claimed holidays, notes and history of each person', () =>
     expect(peopleOf(data).map((p) => p.maxTwelve)).toEqual([5, 0, 3, 3, 3, 3, 3, 3]);
     data.settings.maxTwelvePerMonth = 4;
     expect(peopleOf(data).map((p) => p.maxTwelve)).toEqual([5, 0, 4, 4, 4, 4, 4, 4]);
-  });
-
-  it('carries maxNights: the limit of the person, null for no limit', () => {
-    const data = newAppData();
-    data.people[0].maxNights = 2;
-    data.people[1].maxNights = 0; // a limit of its own: no nights at all
-    expect(peopleOf(data).slice(0, 3).map((p) => p.maxNights)).toEqual([2, 0, null]);
   });
 
   it('marks claimed holiday shifts', () => {
@@ -333,88 +321,6 @@ describe('the limits, claimed holidays, notes and history of each person', () =>
     expect(marked(peopleOf(data, '2027-05')[0].claimed)).toEqual([7 + 7]);
   });
 
-  it("carries doctor's notes", () => {
-    const data = newAppData();
-    data.doctor['2027-01-05'] = { p1: { from: 480, to: 720 } }; // L 8-12
-    data.cells['2027-01-05'] = { p1: { code: 'O' } }; // a note sits beside a shift
-    const g = buildMonthGrid(data, '2027-01');
-    const [p1, p2] = g.ctx.people;
-    expect(p1.doctorFrom).toBeInstanceOf(Int16Array);
-    expect(p1.doctorTo).toBeInstanceOf(Int16Array);
-    expect(p1.doctorFrom).toHaveLength(7 + 31);
-    expect(p1.doctorTo).toHaveLength(7 + 31);
-    expect([p1.doctorFrom[7 + 4], p1.doctorTo[7 + 4]]).toEqual([480, 720]);
-    expect(notes(p1.doctorFrom)).toEqual([[11, 480]]); // every other day holds -1
-    expect(notes(p1.doctorTo)).toEqual([[11, 720]]);
-    expect(notes(p2.doctorFrom)).toEqual([]);
-    expect(notes(p2.doctorTo)).toEqual([]);
-    expect(g.rows[0][7 + 4]).toBe(Code.O); // the shift is as it was
-  });
-
-  it("keeps each person's own notes, the tail's too, and a note from midnight is a note", () => {
-    const data = newAppData();
-    data.doctor['2026-12-30'] = { p1: { from: 0, to: 60 } }; // in the tail, 00:00-01:00
-    data.doctor['2027-01-06'] = { p1: { from: 840, to: 1440 }, p2: { from: 600, to: 660 } };
-    data.doctor['2027-02-02'] = { p1: { from: 480, to: 720 } }; // after the month
-    const [p1, p2] = peopleOf(data);
-    expect(notes(p1.doctorFrom)).toEqual([[5, 0], [12, 840]]);
-    expect(notes(p1.doctorTo)).toEqual([[5, 60], [12, 1440]]);
-    expect(notes(p2.doctorFrom)).toEqual([[12, 600]]);
-    expect(notes(p2.doctorTo)).toEqual([[12, 660]]);
-  });
-
-  it('history adds starting counts and earlier months', () => {
-    const data = newAppData();
-    data.months['2027-01'] = { status: 'draft' };
-    data.people[0].startingCounts = { twelve: 2, nights: 1, holidayTwelve: 1, festive: 3 };
-    data.cells['2027-01-01'] = { p1: { code: 'R12', pinned: true } }; // claimed: no twelve
-    data.cells['2027-01-02'] = { p1: { code: 'R12' } };
-    data.cells['2027-01-05'] = { p1: { code: 'N' }, p2: { code: 'N' } };
-    data.cells['2027-02-02'] = { p1: { code: 'N' } }; // the month that is built: no history
-    const before = structuredClone(data);
-    const [p1, p2, p3] = peopleOf(data, '2027-02');
-    expect(p1.history).toEqual({ twelve: 3, nights: 2, holidayTwelve: 2, festive: 4 });
-    expect(p2.history).toEqual({ twelve: 0, nights: 1, holidayTwelve: 0, festive: 0 });
-    expect(p3.history).toEqual({ twelve: 0, nights: 0, holidayTwelve: 0, festive: 0 });
-    expect(data).toEqual(before); // the starting counts are not added to in place
-  });
-
-  it('history is the starting counts alone when no earlier month was planned', () => {
-    const data = newAppData();
-    const starting = { twelve: 2, nights: 1, holidayTwelve: 1, festive: 3 };
-    data.people[0].startingCounts = { ...starting };
-    data.cells['2027-01-02'] = { p1: { code: 'R12' } }; // the month itself
-    expect(peopleOf(data)[0].history).toEqual(starting);
-  });
-
-  it('history leaves out a December tail that has no record, and takes it in with one', () => {
-    const data = newAppData();
-    const starting = { twelve: 2, nights: 1, holidayTwelve: 1, festive: 3 };
-    data.people[0].startingCounts = { ...starting };
-    data.cells['2026-12-25'] = { p1: { code: 'R12' } }; // the tail, entered as context for January
-    data.cells['2026-12-31'] = { p1: { code: 'N' } };
-    data.cells['2027-01-02'] = { p1: { code: 'R12' } }; // the month itself
-    expect(peopleOf(data)[0].history).toEqual(starting);
-    data.months['2026-12'] = { status: 'draft' }; // planned after all: Christmas and New Year count
-    expect(peopleOf(data)[0].history).toEqual({
-      twelve: 3,
-      nights: 2,
-      holidayTwelve: 2,
-      festive: 5,
-    });
-  });
-
-  it('history follows the fairness window of the settings', () => {
-    const data = newAppData();
-    data.months['2027-01'] = { status: 'draft' };
-    data.months['2027-02'] = { status: 'closed' };
-    data.cells['2027-01-02'] = { p1: { code: 'R12' } };
-    data.cells['2027-02-06'] = { p1: { code: 'R12' } };
-    data.settings.fairnessWindowMonths = 1;
-    expect(peopleOf(data, '2027-03')[0].history.twelve).toBe(1); // February only
-    data.settings.fairnessWindowMonths = 2;
-    expect(peopleOf(data, '2027-03')[0].history.twelve).toBe(2);
-  });
 });
 
 describe('applyRows in detail', () => {

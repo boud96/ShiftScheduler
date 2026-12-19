@@ -694,7 +694,7 @@ describe('updateSettings', () => {
 
   it('replaces a nested setting as a whole', () => {
     const data = plan();
-    const wishLevels = { ...data.settings.wishLevels, W6: 0 as const };
+    const wishLevels = { ...data.settings.wishLevels, W4c: 0 as const };
     const next = reduce(data, { type: 'updateSettings', patch: { wishLevels } });
     expect(next.settings.wishLevels).toEqual(wishLevels);
     expect(next.settings.coverage).toBe(data.settings.coverage);
