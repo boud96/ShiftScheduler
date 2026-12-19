@@ -13,6 +13,7 @@ import type {
   MonthKey,
   Preferences,
   Settings,
+  StoredCell,
   WishId,
 } from '../domain/types';
 
@@ -29,6 +30,12 @@ export interface PersonPatch {
    * among them (`EnginePerson.restBefore`).
    */
   before?: string;
+  /**
+   * Cells stored for the person with their layers (a P, the hours of an L): the context reads
+   * them, whatever the rows hold. The strips of `rowsOf` give the same codes, so a test that wants
+   * the shifts in the rows names them there too.
+   */
+  cells?: Record<ISODate, StoredCell>;
 }
 
 /**
@@ -52,6 +59,9 @@ export function ctxFor(
     if (patch.nextDay !== undefined) {
       const after = `${addMonths(month, 1)}-01`;
       (data.cells[after] ??= {})[person.id] = { code: patch.nextDay };
+    }
+    for (const [date, cell] of Object.entries(patch.cells ?? {})) {
+      (data.cells[date] ??= {})[person.id] = cell;
     }
     if (patch.before !== undefined) {
       const week = new Uint8Array(REST_LOOK_BACK_DAYS);

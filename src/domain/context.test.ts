@@ -295,6 +295,16 @@ describe('the last shift before the tail', () => {
   });
 });
 
+describe('a P before the tail', () => {
+  it('ends the rest before the tail with the P of the last shift before it', () => {
+    // February 2027: O with a P until 24:00 on 18 January, the first of the 7 days looked back on
+    expect(
+      ctxFor('2027-02', [{ cells: { '2027-01-18': { code: 'O', overtime: { from: 1320, to: 1440 } } } }])
+        .people[0].restBefore,
+    ).toBe(-7 * 1440 + 1440);
+  });
+});
+
 describe('applyRows in detail', () => {
   it('gives the same cells back when the rows were not edited', () => {
     const data = newAppData();

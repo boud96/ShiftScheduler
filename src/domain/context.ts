@@ -1,5 +1,6 @@
 import { MINUTES_PER_DAY, TAIL_DAYS, addDays, monthDays, tailDays } from './calendar';
 import type { DayInfo } from './calendar';
+import { workSpan } from './rules/work';
 import { withCode } from './cell';
 import { Code, codeFromName, isAbsence, isShift, nameOf } from './codes';
 import type { CodeInt } from './codes';
@@ -8,6 +9,7 @@ import type {
   AppData,
   ISODate,
   MonthKey,
+  Overtime,
   Person,
   PersonId,
   Settings,
@@ -37,6 +39,16 @@ export interface EnginePerson {
    * is stored there, and when the person is not in the team on that day.
    */
   nextDay: CodeInt;
+  /**
+   * The hours stored for the person's whole-day L on each day of `MonthContext.days`: 0 on the
+   * other days, and on an L that has none (it counts `Settings.absenceHours`).
+   */
+  doctorHours: Float64Array;
+  /**
+   * The P stored for the person on each day of `MonthContext.days`, whatever the code of the cell,
+   * or null. Whether it fits the shift of the row is asked where it is read (`workStart`).
+   */
+  overtime: ReadonlyArray<Overtime | null>;
   /**
    * When the person's last shift on the `REST_LOOK_BACK_DAYS` days before the tail ends, in minutes
    * from midnight of the first day of `MonthContext.days`: 0 or less, or more for a night that ends
@@ -80,9 +92,9 @@ const contextDays = (month: MonthKey, settings: Settings): DayInfo[] => [
 ];
 
 /**
- * When the last shift that person `id` has stored on `dates` ends, `dates[k]` being the day `k + 1`
- * days before the first day of the tail: in minutes from midnight of that first day. Null if no
- * shift is stored there.
+ * When the last work that person `id` has stored on `dates` ends: a shift, or its P when that ends
+ * later. `dates[k]` is the day `k + 1` days before the first day of the tail; the time is in minutes
+ * from midnight of that first day. Null if no shift is stored there.
  */
 function lastShiftEnd(
   data: AppData,
@@ -92,9 +104,11 @@ function lastShiftEnd(
 ): number | null {
   let last: number | null = null;
   for (let k = 0; k < dates.length; k++) {
-    const code = codeFromName(data.cells[dates[k]]?.[id]?.code ?? '');
+    const cell = data.cells[dates[k]]?.[id];
+    const code = codeFromName(cell?.code ?? '');
     if (code === null || !isShift(code)) continue;
-    const end = -(k + 1) * MINUTES_PER_DAY + settings.shifts[nameOf(code) as ShiftName].end;
+    const shift = settings.shifts[nameOf(code) as ShiftName];
+    const end = -(k + 1) * MINUTES_PER_DAY + workSpan(shift, cell?.overtime)[1];
     if (last === null || end > last) last = end;
   }
   return last;
@@ -153,12 +167,16 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
   for (const { person, active } of membersOf(data, days)) {
     const row = new Uint8Array(days.length);
     const locked = new Uint8Array(days.length);
+    const doctorHours = new Float64Array(days.length);
+    const overtime: Array<Overtime | null> = [];
     let weekdays = 0;
     days.forEach((day, i) => {
       const cell = data.cells[day.date]?.[person.id];
       const code = codeFromName(cell?.code ?? '') ?? Code.EMPTY;
       const inTeam = active[i] === 1;
       row[i] = code;
+      if (code === Code.L) doctorHours[i] = cell?.hours ?? 0;
+      overtime.push(cell?.overtime ?? null);
       locked[i] =
         !day.inMonth ||
         !inTeam ||
@@ -175,6 +193,8 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
       fpd: weekdays * settings.fpdHoursPerWeekday + (adjustments?.[person.id] ?? 0),
       active,
       nextDay: codeFromName(next?.code ?? '') ?? Code.EMPTY,
+      doctorHours,
+      overtime,
       restBefore: lastShiftEnd(data, person.id, weekBefore, settings),
     });
     rows.push(row);

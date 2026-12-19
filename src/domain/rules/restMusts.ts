@@ -1,11 +1,11 @@
 import { MINUTES_PER_DAY } from '../calendar';
-import { CODE_NAMES, isShift } from '../codes';
+import { isShift } from '../codes';
 import type { MonthContext } from '../context';
 import { days as fmtDays, fmtH } from '../format';
-import type { ShiftName } from '../types';
 import { reportMust, reportWarning, span } from './report';
 import type { PersonStats, Sink } from './types';
 import { HARD, WARNING } from './weights';
+import { workEnd, workStart } from './work';
 
 /** M10: after a run of this many working days or more, one day off is too few. */
 const LONG_RUN = 6;
@@ -19,29 +19,6 @@ const WEEK = 7;
 /** The code of day `i` of `row`, or `next` for the day after the month, day `n`. */
 function codeOn(row: Uint8Array, n: number, next: number, i: number): number {
   return i < n ? row[i] : next;
-}
-
-/**
- * The start and the end of each shift code in the settings of a month context, in minutes from
- * midnight of the day the shift starts: entry `2 * code` is the start, `2 * code + 1` the end.
- * Read from a table, they cost the rules no lookup by name. They are worked out once per context,
- * which, like the rest table of the moves, must not be edited.
- */
-const SHIFT_TIMES = new WeakMap<MonthContext, Float64Array>();
-
-function shiftTimes(ctx: MonthContext): Float64Array {
-  let times = SHIFT_TIMES.get(ctx);
-  if (times === undefined) {
-    times = new Float64Array(2 * CODE_NAMES.length);
-    for (let code = 0; code < CODE_NAMES.length; code++) {
-      if (!isShift(code)) continue;
-      const { start, end } = ctx.settings.shifts[CODE_NAMES[code] as ShiftName];
-      times[2 * code] = start;
-      times[2 * code + 1] = end;
-    }
-    SHIFT_TIMES.set(ctx, times);
-  }
-  return times;
 }
 
 /**
@@ -127,7 +104,6 @@ export function runMusts(
  * window that fails.
  */
 function longestRest(ctx: MonthContext, p: number, row: Uint8Array, w: number): number {
-  const times = shiftTimes(ctx);
   const n = ctx.days.length;
   const { nextDay, restBefore } = ctx.people[p];
   const from = w * MINUTES_PER_DAY;
@@ -137,11 +113,11 @@ function longestRest(ctx: MonthContext, p: number, row: Uint8Array, w: number): 
   for (let i = 0; i <= n; i++) {
     const code = codeOn(row, n, nextDay, i);
     if (!isShift(code)) continue;
-    const start = i * MINUTES_PER_DAY + times[2 * code];
+    const start = i * MINUTES_PER_DAY + workStart(ctx, p, code, i);
     if (free > -Infinity && start >= free && free < to && start > from) {
       longest = Math.max(longest, start - free);
     }
-    free = Math.max(free, i * MINUTES_PER_DAY + times[2 * code + 1]);
+    free = Math.max(free, i * MINUTES_PER_DAY + workEnd(ctx, p, code, i));
   }
   return longest;
 }
@@ -177,7 +153,8 @@ function failing(
  * hours. Adds the person's units to `stats.mustUnits` and returns their score.
  *
  * It counts in minutes from midnight of the first day of the row. Each shift lasts from its start
- * to its end in the settings, from the tail to the day after the month. A rest is the time between
+ * to its end in the settings, from the tail to the day after the month, with the P stored on its
+ * day when it fits (`workStart`, `workEnd`). A rest is the time between
  * the end of one shift and the start of the next. The rest before the first of these shifts starts
  * when the person's last shift of the week before the tail ended (`EnginePerson.restBefore`):
  * else a short rest that began before the tail could hide there, and this month could break the
@@ -213,7 +190,6 @@ export function weeklyRest(
   sink?: Sink,
 ): number {
   const { first } = ctx;
-  const times = shiftTimes(ctx);
   const n = ctx.days.length;
   const { nextDay, restBefore } = ctx.people[p];
   const min = ctx.settings.weeklyRestHours * 60;
@@ -230,7 +206,7 @@ export function weeklyRest(
     if (i === first && free >= first * MINUTES_PER_DAY) open = Math.max(open, first + 1 - WEEK);
     const code = codeOn(row, n, nextDay, i);
     if (!isShift(code)) continue;
-    const start = i * MINUTES_PER_DAY + times[2 * code];
+    const start = i * MINUTES_PER_DAY + workStart(ctx, p, code, i);
     if (start - free >= min) {
       // a rest of the minimum ends here: the windows from `open` up to the last one it misses
       // fail, and those it overlaps pass
@@ -238,7 +214,7 @@ export function weeklyRest(
       if (missed >= open) units += failing(ctx, p, row, open, missed, sink);
       open = Math.max(open, Math.ceil(start / MINUTES_PER_DAY));
     }
-    free = Math.max(free, i * MINUTES_PER_DAY + times[2 * code + 1]);
+    free = Math.max(free, i * MINUTES_PER_DAY + workEnd(ctx, p, code, i));
   }
   // the time after the last shift: it overlaps every window from the day it begins less 6 on
   const missed = Math.min(Math.floor(free / MINUTES_PER_DAY) - WEEK, lastWindow);

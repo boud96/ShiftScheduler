@@ -143,6 +143,15 @@ describe('the brief', () => {
     expect(screen.getByTestId('coverage-2027-01-04')).toHaveTextContent('chybí R1');
   });
 
+  it('counts a P and a whole-day Lékař in the hours and the overtime of the totals', () => {
+    const data = plan(1);
+    (data.cells[MONDAY] ??= {}).A = { code: 'R1', overtime: { from: 840, to: 960 } };
+    (data.cells['2027-01-05'] ??= {}).A = { code: 'L', hours: 4 };
+    renderMonth(data);
+    expect(within(screen.getByTestId('totals-A')).getByTitle('Hodiny / FPD')).toHaveTextContent('13,5 / 157,5');
+    expect(within(screen.getByTestId('totals-A')).getByTitle('Přesčas')).toHaveTextContent('-144');
+  });
+
   it('offers only 12-hour shifts on a weekend', async () => {
     renderMonth();
     await userEvent.click(screen.getByTestId('cell-A-2027-01-09'));

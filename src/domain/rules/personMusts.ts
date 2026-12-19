@@ -2,10 +2,10 @@ import { MINUTES_PER_DAY, addDays } from '../calendar';
 import { CODE_NAMES, Code, isAbsence, isNight, isShift } from '../codes';
 import type { EnginePerson, MonthContext } from '../context';
 import { fmtH, shortDate } from '../format';
-import type { Settings, ShiftName } from '../types';
 import { reportMust, reportWarning } from './report';
 import type { PersonStats, Sink } from './types';
 import { BELOW_FPD, HARD, WARNING } from './weights';
+import { workEnd, workStart } from './work';
 
 /** A shortfall this small (in hours) is rounding noise in the sum of the hours, not a shortfall. */
 const FPD_TOLERANCE = 1e-9;
@@ -32,33 +32,45 @@ export const SHORTEST_REST_MINUTES = 480;
 const LONG_REST = Infinity;
 
 /**
- * The minutes of rest between shift `a` and shift `b` on the day after it: from the end of the one
- * to the start of the other. Work that overlaps leaves no rest, 0. M2 measures every rest here.
+ * The minutes of rest between shift `a` on day `i - 1` and shift `b` on day `i` of person `p`: from
+ * the end of the work of the one to the start of the work of the other, a P counting as work
+ * (`workStart`, `workEnd`). Work that overlaps leaves no rest, 0. M2 measures every rest here.
  */
-function restBetween(shifts: Settings['shifts'], a: number, b: number): number {
-  const start = shifts[CODE_NAMES[b] as ShiftName].start;
-  const end = shifts[CODE_NAMES[a] as ShiftName].end;
+function restBetween(ctx: MonthContext, p: number, a: number, b: number, i: number): number {
+  const start = workStart(ctx, p, b, i);
+  const end = workEnd(ctx, p, a, i - 1);
   return Math.max(0, MINUTES_PER_DAY + start - end);
 }
 
 /**
- * The rest after shift `b`, before code `c` on the day after it: LONG_REST when `c` is no shift (an
- * empty day, x, an absence) or nothing is stored for that day.
+ * The rest after shift `b` on day `i`, before code `c` on the day after it: LONG_REST when `c` is no
+ * shift (an empty day, x, an absence) or nothing is stored for that day.
  */
-function restAfter(shifts: Settings['shifts'], b: number, c: number): number {
-  return isShift(c) ? restBetween(shifts, b, c) : LONG_REST;
+function restAfter(ctx: MonthContext, p: number, b: number, c: number, i: number): number {
+  return isShift(c) ? restBetween(ctx, p, b, c, i + 1) : LONG_REST;
 }
 
 /**
- * Rule M2 on shift `b` after shift `a` on the day before, `c` being the code of the day after `b`:
- * what it costs, 0 for no finding. A rest of MIN_REST_MINUTES (11 h) or more costs nothing. One of
- * SHORTEST_REST_MINUTES (8 h) or more is a warning, WARNING, when the next rest (the one after `b`)
- * makes up the cut: it lasts at least 22 h minus this rest. Any other rest is red, HARD.
+ * Rule M2 on shift `b` on day `i` after shift `a` on the day before, `c` being the code of the day
+ * after `b`: what it costs, 0 for no finding. A rest of MIN_REST_MINUTES (11 h) or more costs
+ * nothing. One of SHORTEST_REST_MINUTES (8 h) or more is a warning, WARNING, when the next rest
+ * (the one after `b`) makes up the cut: it lasts at least 22 h minus this rest. Any other rest is
+ * red, HARD.
  */
-function restPenalty(shifts: Settings['shifts'], a: number, b: number, c: number): number {
-  const rest = restBetween(shifts, a, b);
+function restPenalty(
+  ctx: MonthContext,
+  p: number,
+  a: number,
+  b: number,
+  c: number,
+  i: number,
+): number {
+  const rest = restBetween(ctx, p, a, b, i);
   if (rest >= MIN_REST_MINUTES) return 0;
-  if (rest >= SHORTEST_REST_MINUTES && restAfter(shifts, b, c) >= 2 * MIN_REST_MINUTES - rest) {
+  if (
+    rest >= SHORTEST_REST_MINUTES &&
+    restAfter(ctx, p, b, c, i) >= 2 * MIN_REST_MINUTES - rest
+  ) {
     return WARNING;
   }
   return HARD;
@@ -69,16 +81,18 @@ function restPenalty(shifts: Settings['shifts'], a: number, b: number, c: number
  * same codes. A warning quotes the next rest, unless it was not measured.
  */
 function restMessage(
-  shifts: Settings['shifts'],
+  ctx: MonthContext,
+  p: number,
   a: number,
   b: number,
   c: number,
+  i: number,
   penalty: number,
 ): string {
-  const rest = restBetween(shifts, a, b);
+  const rest = restBetween(ctx, p, a, b, i);
   const hours = fmtH(rest / 60);
   if (penalty === WARNING) {
-    const next = restAfter(shifts, b, c);
+    const next = restAfter(ctx, p, b, c, i);
     const measured = next === LONG_REST ? '' : ` (${fmtH(next / 60)} h)`;
     return `zkrácený odpočinek ${hours} h, vyrovnaný dalším${measured}`;
   }
@@ -117,7 +131,6 @@ export function personMusts(
   sink?: Sink,
 ): number {
   const { days, first, settings } = ctx;
-  const { shifts } = settings;
   const person = ctx.people[p];
   let score = 0;
   let units = 0;
@@ -131,13 +144,13 @@ export function personMusts(
       // may make up a short one. The last day is followed by what is stored for the day after it.
       if (isShift(a)) {
         const c = i + 1 < days.length ? row[i + 1] : person.nextDay;
-        const penalty = restPenalty(shifts, a, b, c);
+        const penalty = restPenalty(ctx, p, a, b, c, i);
         if (penalty > 0) {
           score += penalty;
           if (penalty === HARD) units++;
           if (sink !== undefined) {
             const message =
-              `${CODE_NAMES[b]} hned po ${CODE_NAMES[a]}: ` + restMessage(shifts, a, b, c, penalty);
+              `${CODE_NAMES[b]} hned po ${CODE_NAMES[a]}: ` + restMessage(ctx, p, a, b, c, i, penalty);
             reportRest(sink, p, [i - 1, i], message, penalty);
           }
         }
@@ -163,7 +176,7 @@ export function personMusts(
     // M2, as above: a shift on the last day, a shift stored for the day after. The rest after that
     // shift lies past the stored days: it is not measured (ruling R26).
     if (isShift(end)) {
-      const penalty = restPenalty(shifts, end, next, Code.EMPTY);
+      const penalty = restPenalty(ctx, p, end, next, Code.EMPTY, days.length);
       if (penalty > 0) {
         score += penalty;
         if (penalty === HARD) units++;
@@ -171,7 +184,7 @@ export function personMusts(
           const message =
             `${CODE_NAMES[next]} ${shortDate(addDays(days[last].date, 1))} ` +
             `hned po ${CODE_NAMES[end]}: ` +
-            restMessage(shifts, end, next, Code.EMPTY, penalty);
+            restMessage(ctx, p, end, next, Code.EMPTY, days.length, penalty);
           reportRest(sink, p, [last], message, penalty);
         }
       }

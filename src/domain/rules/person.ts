@@ -1,4 +1,5 @@
 import { CODE_NAMES, Code, isAbsence, isNight, isShift, isTwelveShift } from '../codes';
+import { overtimeStart } from '../cell';
 import type { MonthContext } from '../context';
 import type { ShiftName } from '../types';
 import { afterNights, beforeNights } from './nights';
@@ -9,12 +10,14 @@ import type { PersonStats, Sink } from './types';
 
 /**
  * Counts the month days of `row`, the cells of person `p`, into `stats`. The previous month's tail
- * is not counted. A shift on a day outside the person's time in the team counts like any other. A
+ * is not counted. A P that fits its shift adds its hours, a whole-day L its own hours (or
+ * `absenceHours`). A shift on a day outside the person's time in the team counts like any other. A
  * shift of any code on a Saturday or a Sunday counts in `weekend`, whatever the type of the day.
  */
 function countMonth(ctx: MonthContext, p: number, row: Uint8Array, stats: PersonStats): void {
   const { days, first } = ctx;
   const { shifts, absenceHours } = ctx.settings;
+  const person = ctx.people[p];
   const { perShift } = stats;
   let hours = 0;
   let twelve = 0;
@@ -24,7 +27,10 @@ function countMonth(ctx: MonthContext, p: number, row: Uint8Array, stats: Person
   for (let i = first; i < days.length; i++) {
     const code = row[i];
     if (isShift(code)) {
-      hours += shifts[CODE_NAMES[code] as ShiftName].hours;
+      const shift = shifts[CODE_NAMES[code] as ShiftName];
+      hours += shift.hours;
+      const o = person.overtime[i];
+      if (o !== null && overtimeStart(shift, o) !== null) hours += (o.to - o.from) / 60;
       if (isNight(code)) nights++;
       if (days[i].weekday >= 5) weekend++;
       if (isTwelveShift(code)) {
@@ -32,6 +38,8 @@ function countMonth(ctx: MonthContext, p: number, row: Uint8Array, stats: Person
       } else {
         perShift[code - Code.R1]++;
       }
+    } else if (code === Code.L) {
+      hours += person.doctorHours[i] || absenceHours;
     } else if (isAbsence(code)) {
       hours += absenceHours;
     }
