@@ -117,13 +117,21 @@ export const MONTH_SCREEN = {
     twelve: '12h',
     nights: 'Noci',
   },
-  menu: { clear: 'Vymazat', doctor: 'Lékař…' },
+  menu: {
+    clear: 'Vymazat',
+    doctor: 'Lékař…',
+    overtime: 'Přesčas…',
+    homeOffice: 'Home office…',
+    note: 'Poznámka…',
+  },
   /**
    * The doctor (code L): the marker of a part of a shift in a cell, the titles, and the form that
    * the menu opens.
    */
   doctor: {
     marker: 'L',
+    /** The accessible name of the marker (new text). */
+    markerName: 'lékař',
     /** What the title of a cell appends for a note; `from` and `to` are times as `H:MM`. */
     title: (from: string, to: string): string => `lékař ${from}–${to}`,
     /** What the title of a cell appends for a whole day; `hours` is a number as `7,5`. */
@@ -140,6 +148,47 @@ export const MONTH_SCREEN = {
     /** Above the buttons, when the times cannot be stored. */
     missing: 'Vyplňte čas od i čas do.',
     order: 'Čas od musí být dřív než čas do.',
+  },
+  /** P, overtime after or before a shift: its marker, title and form. */
+  overtime: {
+    marker: 'P',
+    /** The accessible name of the marker (new text). */
+    markerName: 'přesčas',
+    /** What the title of a cell appends; `from` and `to` are times as `H:MM`. */
+    title: (from: string, to: string): string => `přesčas ${from}–${to}`,
+    from: 'od',
+    to: 'do',
+    save: 'Uložit přesčas',
+    remove: 'Odebrat přesčas',
+    /** Above the buttons, when a time is not on a quarter hour (new text). */
+    quarters: 'Zadejte čas po 15 minutách.',
+    overlap: 'Přesčas se nesmí krýt se směnou.',
+  },
+  /** HO, home office for the whole shift or half of it. */
+  homeOffice: {
+    marker: 'HO',
+    /** The accessible name of the marker (new text). */
+    markerName: 'home office',
+    whole: 'Celá směna',
+    first: '1. polovina',
+    second: '2. polovina',
+    remove: 'Odebrat home office',
+    /** What the title of a cell appends (new text). */
+    title: {
+      whole: 'home office, celá směna',
+      first: 'home office, 1. polovina',
+      second: 'home office, 2. polovina',
+    },
+  },
+  /** The note of a cell, and its red mark. */
+  note: {
+    marker: '!',
+    /** The accessible name of the marker (new text). */
+    markerName: 'poznámka',
+    /** The label of the text box (new text). */
+    label: 'Poznámka',
+    save: 'Uložit poznámku',
+    remove: 'Odebrat poznámku',
   },
   checks: 'Kontrola',
   summary: (musts: number, warnings: number): string =>

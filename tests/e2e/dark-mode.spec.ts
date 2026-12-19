@@ -91,6 +91,19 @@ test.describe('with the system set to dark', () => {
     }
     await put('p6', '2027-01-02', 'R12');
     await put('p7', '2027-01-02', 'N12');
+    // Operátor 3 on the 6th gets all four markers: a shift with a P after it, home office, a note
+    // and a part of Lékař.
+    await put('p3', '2027-01-06', 'R1');
+    await cell('p3', '2027-01-06').click();
+    await page.getByRole('menuitem', { name: 'Přesčas…', exact: true }).click();
+    await page.getByLabel('od', { exact: true }).fill('14:00');
+    await page.getByLabel('do', { exact: true }).fill('16:00');
+    await page.getByRole('button', { name: 'Uložit přesčas' }).click();
+    await put('p3', '2027-01-06', 'Home office…');
+    await page.getByRole('button', { name: 'Celá směna' }).click();
+    await put('p3', '2027-01-06', 'Poznámka…');
+    await page.getByRole('textbox', { name: 'Poznámka' }).fill('Výměna s Operátorem 4');
+    await page.getByRole('button', { name: 'Uložit poznámku' }).click();
     await cell('p3', '2027-01-06').click();
     await page.getByRole('menuitem', { name: 'Lékař…' }).click();
     await page.getByRole('radio', { name: 'Část směny' }).check();
@@ -111,6 +124,9 @@ test.describe('with the system set to dark', () => {
     await showScreen(page, 'Měsíc');
     await put('p8', '2027-01-07', 'x');
     await expect(month.getByTestId('coverage-2027-01-04')).toHaveText('✓');
+    // The focus on the cell with the four markers shows its note in its window.
+    await cell('p3', '2027-01-06').focus();
+    await expect(page.getByRole('tooltip')).toBeVisible();
     await check('Měsíc');
 
     const checks = month.getByRole('region', { name: 'Kontrola', exact: true });

@@ -30,7 +30,7 @@ afterEach(() => {
   expect(calls).toEqual([]);
 });
 
-const ALL = ['R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12', 'Lékař…', 'NEM', 'x', 'OP', 'DOV', 'MD', 'Vymazat'];
+const ALL = ['R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12', 'Lékař…', 'NEM', 'x', 'OP', 'DOV', 'MD', 'Poznámka…', 'Vymazat'];
 
 const radio = (name: string) => screen.getByRole('radio', { name });
 const hours = () => screen.getByLabelText('Hodiny');
@@ -46,7 +46,7 @@ it('offers every code in the same order on a weekday and on a 12-hour day', asyn
   for (const date of [MONDAY, '2027-01-09']) {
     await userEvent.click(cell('A', date));
     expect(itemNames()).toEqual(ALL);
-    expect(within(menu()).getAllByRole('separator')).toHaveLength(2);
+    expect(within(menu()).getAllByRole('separator')).toHaveLength(3);
     await userEvent.keyboard('{Escape}');
   }
 });

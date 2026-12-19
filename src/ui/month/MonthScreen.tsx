@@ -33,6 +33,8 @@ interface MonthView {
   doctor: AppData['doctor'];
   /** The hours of an L that has none of its own. */
   absenceHours: number;
+  /** The settings: the times of each shift, for the P of a cell. */
+  settings: AppData['settings'];
   grid: MonthGrid;
   evaluation: MonthEval;
   /** The name of each person of the grid, in its order. */
@@ -55,6 +57,7 @@ function buildView(data: AppData, month: MonthKey): MonthView {
     cells: data.cells,
     doctor: data.doctor,
     absenceHours: data.settings.absenceHours,
+    settings: data.settings,
     grid,
     evaluation,
     names,
@@ -161,6 +164,15 @@ export function MonthScreen({ initialMonth }: MonthScreenProps) {
         if (holdsL) dispatch({ type: 'setCode', date, personId, code: null });
         dispatch({ type: 'setDoctor', date, personId, note: null });
         return;
+      case 'overtime':
+        dispatch({ type: 'setOvertime', date, personId, overtime: choice.overtime });
+        return;
+      case 'homeOffice':
+        dispatch({ type: 'setHomeOffice', date, personId, homeOffice: choice.homeOffice });
+        return;
+      case 'note':
+        dispatch({ type: 'setNote', date, personId, note: choice.note });
+        return;
       default:
         break;
     }
@@ -237,6 +249,7 @@ export function MonthScreen({ initialMonth }: MonthScreenProps) {
         cells={view.cells}
         doctor={view.doctor}
         absenceHours={view.absenceHours}
+        settings={view.settings}
         marks={marks}
         selected={selected}
         menuOpen={menuOpen}

@@ -6,9 +6,12 @@ import type {
 } from 'react';
 import { CODE_NAMES, Code } from '../../domain/codes';
 import type { CodeInt } from '../../domain/codes';
-import type { DoctorNote, StoredCell } from '../../domain/types';
+import type { DoctorNote, HomeOffice, Overtime, ShiftTime, StoredCell } from '../../domain/types';
 import { MONTH_SCREEN } from '../text';
 import { DoctorForm } from './DoctorForm';
+import { HomeOfficeForm } from './HomeOfficeForm';
+import { NoteForm } from './NoteForm';
+import { OvertimeForm } from './OvertimeForm';
 
 /** What an item of the menu asks for. */
 export type MenuChoice =
@@ -19,7 +22,12 @@ export type MenuChoice =
   /** Lékař for a part of a shift: a note beside the cell's code. */
   | { type: 'doctorPart'; note: DoctorNote }
   /** Whichever Lékař the cell has: the L, and the note. */
-  | { type: 'doctorRemove' };
+  | { type: 'doctorRemove' }
+  /** The P of the cell's shift, or null to remove it. */
+  | { type: 'overtime'; overtime: Overtime | null }
+  | { type: 'homeOffice'; homeOffice: HomeOffice | null }
+  /** The cell's note; a blank text or null removes it. */
+  | { type: 'note'; note: string | null };
 
 /** The codes of the menu's groups, in the order they are offered on every day. */
 const SHIFT_CODES: readonly CodeInt[] = [
@@ -68,6 +76,8 @@ interface CellMenuProps {
   absenceHours: number;
   /** The part-of-a-shift note of the cell, if it has one: it fills the form, and is removed there. */
   doctor: DoctorNote | null;
+  /** The times of the cell's shift, or null when its code is no shift: P and HO need one. */
+  shift: ShiftTime | null;
   onChoose(choice: MenuChoice): void;
   /** `restoreFocus`: whether the cell is to take the focus again, as it is after the keyboard. */
   onClose(restoreFocus: boolean): void;
@@ -75,15 +85,16 @@ interface CellMenuProps {
 
 /**
  * The menu of a cell: every code, whatever the day, then `Lékař…`, the absences and x, and
- * `Vymazat`, in groups with a separator between. `Lékař…` swaps the list for the form of Lékař
- * (`DoctorForm`). It sits next to the cell, in the window, so that
+ * `Poznámka…` (and `Přesčas…` and `Home office…` on a shift), and `Vymazat`, in groups with a
+ * separator between. `Lékař…`, `Přesčas…`, `Home office…` and `Poznámka…` swap the list for their
+ * form (`DoctorForm`, `OvertimeForm`, `HomeOfficeForm`, `NoteForm`). It sits next to the cell, in the window, so that
  * the scrolling box of the grid does not cut it off, and it closes where the page would rather not
  * have it: on Escape and Tab, on a click outside it, and when the page is resized, or scrolled so
  * that its cell moves; the form of the note also when the focus goes to another element. The focus
  * goes into it, and the arrow keys move it. It does not store anything: it says what was chosen.
  */
 export function CellMenu(props: CellMenuProps) {
-  const { anchor, label, cell, absenceHours, doctor, onChoose, onClose } = props;
+  const { anchor, label, cell, absenceHours, doctor, shift, onChoose, onClose } = props;
   const box = useRef<HTMLDivElement>(null);
   /** Where the cell was when the menu was put beside it. */
   const placedAt = useRef<{ top: number; left: number } | null>(null);
@@ -96,7 +107,7 @@ export function CellMenu(props: CellMenuProps) {
    */
   const pressingCell = useRef(false);
   /** The form that has taken the place of the list, if any. */
-  const [form, setForm] = useState<'doctor' | null>(null);
+  const [form, setForm] = useState<'doctor' | 'overtime' | 'homeOffice' | 'note' | null>(null);
 
   /**
    * Puts the menu beside its cell: below it, or above it when there is no room below, and in the
@@ -192,19 +203,49 @@ export function CellMenu(props: CellMenuProps) {
     onClose(false);
   };
 
-  if (form === 'doctor') {
+  if (form !== null) {
+    const leave = () => onClose(true);
     return (
       <div ref={box} role="dialog" aria-label={label} className="month-menu" onBlur={onDialogBlur}>
-        <DoctorForm
-          cell={cell}
-          note={doctor}
-          absenceHours={absenceHours}
-          onSaveDay={(hours) => choose({ type: 'doctorDay', hours })}
-          onSavePart={(note) => choose({ type: 'doctorPart', note })}
-          onRemove={() => choose({ type: 'doctorRemove' })}
-          onLeave={() => onClose(true)}
-          onResize={place}
-        />
+        {form === 'doctor' && (
+          <DoctorForm
+            cell={cell}
+            note={doctor}
+            absenceHours={absenceHours}
+            onSaveDay={(hours) => choose({ type: 'doctorDay', hours })}
+            onSavePart={(note) => choose({ type: 'doctorPart', note })}
+            onRemove={() => choose({ type: 'doctorRemove' })}
+            onLeave={leave}
+            onResize={place}
+          />
+        )}
+        {form === 'overtime' && shift !== null && (
+          <OvertimeForm
+            shift={shift}
+            overtime={cell?.overtime ?? null}
+            onSave={(overtime) => choose({ type: 'overtime', overtime })}
+            onRemove={() => choose({ type: 'overtime', overtime: null })}
+            onLeave={leave}
+            onResize={place}
+          />
+        )}
+        {form === 'homeOffice' && (
+          <HomeOfficeForm
+            homeOffice={cell?.homeOffice ?? null}
+            onPick={(homeOffice) => choose({ type: 'homeOffice', homeOffice })}
+            onRemove={() => choose({ type: 'homeOffice', homeOffice: null })}
+            onLeave={leave}
+          />
+        )}
+        {form === 'note' && (
+          <NoteForm
+            note={cell?.note ?? null}
+            onSave={(note) => choose({ type: 'note', note })}
+            onRemove={() => choose({ type: 'note', note: null })}
+            onLeave={leave}
+            onResize={place}
+          />
+        )}
       </div>
     );
   }
@@ -236,16 +277,24 @@ export function CellMenu(props: CellMenuProps) {
     </button>
   );
 
+  // No `choose`: these open a form, and the menu stays.
+  const formItem = (to: 'doctor' | 'overtime' | 'homeOffice' | 'note', text: string) => (
+    <button type="button" role="menuitem" tabIndex={-1} onClick={() => setForm(to)}>
+      {text}
+    </button>
+  );
+
   const separator = <div role="separator" className="month-menu-separator" />;
   return (
     <div ref={box} role="menu" aria-label={label} className="month-menu" onKeyDown={onKeyDown}>
       {SHIFT_CODES.map(codeItem)}
       {separator}
-      {/* No `choose`: this one opens the form, and the menu stays. */}
-      <button type="button" role="menuitem" tabIndex={-1} onClick={() => setForm('doctor')}>
-        {MONTH_SCREEN.menu.doctor}
-      </button>
+      {formItem('doctor', MONTH_SCREEN.menu.doctor)}
       {OTHER_CODES.map(codeItem)}
+      {separator}
+      {shift !== null && formItem('overtime', MONTH_SCREEN.menu.overtime)}
+      {shift !== null && formItem('homeOffice', MONTH_SCREEN.menu.homeOffice)}
+      {formItem('note', MONTH_SCREEN.menu.note)}
       {separator}
       <button
         type="button"

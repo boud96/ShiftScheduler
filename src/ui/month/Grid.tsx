@@ -1,5 +1,7 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
+import type { FocusEvent, MouseEvent } from 'react';
 import type { DayInfo } from '../../domain/calendar';
+import { shiftOf } from '../../domain/cell';
 import { CODE_NAMES, Code, WEEKDAY_CODES } from '../../domain/codes';
 import type { MonthGrid } from '../../domain/context';
 import { clock, fmtH, shortDate } from '../../domain/format';
@@ -43,6 +45,27 @@ function dayClasses(day: DayInfo): (string | false)[] {
   return [!day.inMonth && 'tail', day.dayType === 'twelve' && 'twelve'];
 }
 
+/** Where the window of a cell's note goes: under the cell, in window coordinates. */
+interface CellTip {
+  id: string;
+  top: number;
+  left: number;
+}
+
+function tipAt(e: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>, id: string): CellTip {
+  const at = e.currentTarget.getBoundingClientRect();
+  return { id, top: at.bottom + 2, left: at.left };
+}
+
+/** A corner marker of a cell: a small mark that has a name for the page's readers. */
+function marker(className: string, text: { marker: string; markerName: string }) {
+  return (
+    <span role="img" aria-label={text.markerName} className={className}>
+      {text.marker}
+    </span>
+  );
+}
+
 interface TotalsProps {
   id: PersonId;
   stats: PersonStats;
@@ -84,6 +107,8 @@ interface GridProps {
   doctor: AppData['doctor'];
   /** The hours that an L has when it has none of its own. */
   absenceHours: number;
+  /** The settings: the times of the shifts, for the cell menu's P. */
+  settings: AppData['settings'];
   marks: Marks;
   /** The selected cell, and whether its menu is open. */
   selected: CellRef | null;
@@ -105,12 +130,17 @@ interface GridProps {
  * each day. The name cell of a person holds a button that copies their row.
  */
 export function Grid(props: GridProps) {
-  const { grid, evaluation, names, cells, doctor, absenceHours, marks, selected, menuOpen } = props;
+  const { grid, evaluation, names, cells, doctor, absenceHours, settings } = props;
+  const { marks, selected, menuOpen } = props;
   const { onCell, onChoose, onCloseMenu, onCopyRow } = props;
   const { ctx } = grid;
   const problems = problemsOf(evaluation.findings);
   /** The button of the cell whose menu is open. */
   const anchor = useRef<HTMLButtonElement>(null);
+
+  /** The cell the pointer is over, and the cell that has the focus: the note of either shows. */
+  const [pointed, setPointed] = useState<CellTip | null>(null);
+  const [focused, setFocused] = useState<CellTip | null>(null);
 
   const isSelected = (personId: PersonId, date: ISODate) =>
     selected?.personId === personId && selected.date === date;
@@ -130,10 +160,18 @@ export function Grid(props: GridProps) {
     const note = doctor[day.date]?.[personId];
     const name = `${names[p]} · ${shortDate(day.date)}`;
     const hours = ctx.people[p].doctorHours[i] || absenceHours;
+    const stored = cells[day.date]?.[personId];
+    const text = stored?.note;
+    const tipId = `note-${personId}-${day.date}`;
+    const overtime = stored?.overtime;
+    const homeOffice = stored?.homeOffice;
+    const tip = [pointed, focused].find((t) => t?.id === tipId) ?? null;
     const title = [
       name,
       code === Code.L && MONTH_SCREEN.doctor.dayTitle(fmtH(hours)),
       note !== undefined && MONTH_SCREEN.doctor.title(clock(note.from), clock(note.to)),
+      overtime !== undefined && MONTH_SCREEN.overtime.title(clock(overtime.from), clock(overtime.to)),
+      homeOffice !== undefined && MONTH_SCREEN.homeOffice.title[homeOffice],
     ]
       .filter(Boolean)
       .join(' · ');
@@ -155,13 +193,30 @@ export function Grid(props: GridProps) {
             marks.picked.has(id) && 'flagged',
             here && 'selected',
           )}
+          aria-describedby={text === undefined ? undefined : tipId}
           onClick={() => onCell({ personId, date: day.date })}
+          onMouseEnter={(e) => setPointed(tipAt(e, tipId))}
+          onMouseLeave={() => setPointed(null)}
+          onFocus={(e) => setFocused(tipAt(e, tipId))}
+          onBlur={() => setFocused(null)}
         >
           {code === Code.EMPTY ? null : CODE_NAMES[code]}
-          {note !== undefined && (
-            <span className="month-doctor-marker">{MONTH_SCREEN.doctor.marker}</span>
-          )}
+          {text !== undefined && marker('note-marker', MONTH_SCREEN.note)}
+          {overtime !== undefined && marker('overtime-marker', MONTH_SCREEN.overtime)}
+          {note !== undefined && marker('month-doctor-marker', MONTH_SCREEN.doctor)}
+          {homeOffice !== undefined && marker('homeoffice-marker', MONTH_SCREEN.homeOffice)}
         </button>
+        {text !== undefined && (
+          <div
+            id={tipId}
+            role="tooltip"
+            className="month-note-window"
+            hidden={open || tip === null}
+            style={tip === null ? undefined : { top: tip.top, left: tip.left }}
+          >
+            {text}
+          </div>
+        )}
         {open && (
           <CellMenu
             anchor={anchor}
@@ -169,6 +224,7 @@ export function Grid(props: GridProps) {
             cell={cells[day.date]?.[personId]}
             absenceHours={absenceHours}
             doctor={note ?? null}
+            shift={shiftOf(stored?.code, settings)}
             onChoose={onChoose}
             onClose={closeMenu}
           />

@@ -302,7 +302,7 @@ describe('the grid', () => {
 
     expect(target).toHaveAttribute('aria-haspopup', 'menu');
     expect(target).toHaveAttribute('aria-expanded', 'false');
-    target.focus();
+    act(() => target.focus()); // the cell keeps the state of its note's window
     expect(target).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     expect(menu()).toBeInTheDocument();

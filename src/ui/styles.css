@@ -763,6 +763,74 @@ h1 {
   border-radius: 2px;
 }
 
+/* The other corner markers, one in each corner: ! top left (red), P top right, HO bottom right.
+   They are the doctor's L in size, and as readable on every colour of a cell. */
+.note-marker,
+.overtime-marker,
+.homeoffice-marker {
+  position: absolute;
+  padding: 0 2px;
+  font-size: 9px;
+  line-height: 11px;
+  color: var(--on-accent);
+  border-radius: 2px;
+}
+
+.note-marker {
+  top: 1px;
+  left: 1px;
+  background: var(--must);
+}
+
+.overtime-marker {
+  top: 1px;
+  right: 1px;
+  background: var(--accent-strong);
+}
+
+.homeoffice-marker {
+  right: 1px;
+  bottom: 1px;
+  background: var(--accent-strong);
+}
+
+/* The note of a cell, in a small window under it while the cell is pointed at or has the focus.
+   It is fixed to the window, so that the scrolling box of the grid does not cut it off. */
+.month-note-window {
+  position: fixed;
+  z-index: 15;
+  max-width: 28ch;
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px var(--shadow);
+  pointer-events: none;
+}
+
+.month-note-window[hidden] {
+  display: none;
+}
+
+.month-doctor-form textarea {
+  box-sizing: border-box;
+  grid-column: 1 / -1;
+  width: 28ch;
+  padding: 3px 6px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.month-doctor-form button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+}
+
 /* The weekends and the holidays are grey columns, the previous month's days are faded. */
 
 .month-grid th.twelve,
