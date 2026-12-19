@@ -7,8 +7,11 @@ export type PersonId = string;
 export type ShiftName = 'R1' | 'R2' | 'O20' | 'O' | 'N' | 'R12' | 'N12';
 export type WeekdayShift = 'R1' | 'R2' | 'O20' | 'O' | 'N';
 export type AbsenceName = 'DOV' | 'MD' | 'OP' | 'NEM';
-/** What a stored cell can hold. `x` is a request for "no shift that day", not an absence. */
-export type CodeName = ShiftName | AbsenceName | 'x';
+/**
+ * The code a stored cell can hold. `x` is a request for "no shift that day", not an absence. `L` is
+ * a whole day at the doctor's (Lékař): a day off with hours, and no absence either.
+ */
+export type CodeName = ShiftName | AbsenceName | 'x' | 'L';
 
 export type Rating = 1 | 2 | 3 | 4 | 5;
 
@@ -59,8 +62,31 @@ export interface Settings {
   generatorTimeBudgetSec: number;
 }
 
+/**
+ * Overtime (P) beside a shift, in minutes of its day as typed: multiples of 15, with
+ * `0 <= from < to <= 1440` (ruling R27). On a night, a P that ends by 12:00 lies on the morning
+ * the night ends; any other lies on the shift's own day (see `overtimeStart`).
+ */
+export interface Overtime {
+  from: number;
+  to: number;
+}
+
+/** Home office (HO) on a shift: the whole of it, its first half or its second half. */
+export type HomeOffice = 'whole' | 'first' | 'second';
+
+/**
+ * What is kept for a person on a day: a code, and the layers beside it. A cell may hold a note and
+ * no code. `hours` goes only with L: the hours of that whole day at the doctor's, absent for
+ * `Settings.absenceHours`. `overtime` and `homeOffice` go only with a shift that they fit, and
+ * `note` holds 1 to `NOTE_MAX` characters. `withCode` changes the code and keeps what still fits.
+ */
 export interface StoredCell {
-  code: CodeName;
+  code?: CodeName;
+  hours?: number;
+  overtime?: Overtime;
+  homeOffice?: HomeOffice;
+  note?: string;
 }
 
 /**
@@ -84,7 +110,7 @@ export interface MonthMeta {
 }
 
 export interface AppData {
-  schemaVersion: 2;
+  schemaVersion: 3;
   people: Person[];
   settings: Settings;
   cells: Record<ISODate, Record<PersonId, StoredCell>>;

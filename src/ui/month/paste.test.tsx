@@ -325,10 +325,10 @@ describe('the preview', () => {
     setText('L 8-12'); // a note in the first column is a day, not a name
     expect(summary()).toHaveTextContent(/^Rozpoznáno: 1 · Ignorováno: 0$/);
     expect(within(dialog()).queryByText(NAMES_LINE)).toBeNull();
-    setText('x\tL\tL 8\tL 12-8'); // an L with no usable time is a value that is left out
-    expect(summary()).toHaveTextContent(/^Rozpoznáno: 1 · Ignorováno: 3$/);
+    // A bare L is the code of a whole day at the doctor's; an L with no usable time is left out.
+    setText('x\tL\tL 8\tL 12-8');
+    expect(summary()).toHaveTextContent(/^Rozpoznáno: 2 · Ignorováno: 2$/);
     expect(ignored()).toEqual([
-      'L (řádek 1, sloupec 2)',
       'L 8 (řádek 1, sloupec 3)',
       'L 12-8 (řádek 1, sloupec 4)',
     ]);
@@ -679,7 +679,7 @@ describe("doctor's notes", () => {
   it('keeps Použít off while every L has no usable time', async () => {
     renderMonth();
     await open();
-    setText('\tL\tL 8');
+    setText('\tL 12-8\tL 8'); // a bare L is a code now, so it is not among them
     expect(summary()).toHaveTextContent(/^Rozpoznáno: 0 · Ignorováno: 2$/);
     expect(apply()).toBeDisabled();
   });

@@ -15,12 +15,14 @@ export const Code = {
   OP: 10,
   NEM: 11,
   X: 12,
+  /** A whole day at the doctor's (Lékař): a day off, with hours, that is no absence. */
+  L: 13,
 } as const;
 export type CodeInt = (typeof Code)[keyof typeof Code];
 
 /** The name of each code, indexed by its number. EMPTY has the empty name. */
 export const CODE_NAMES: readonly string[] = [
-  '', 'R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12', 'DOV', 'MD', 'OP', 'NEM', 'x',
+  '', 'R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12', 'DOV', 'MD', 'OP', 'NEM', 'x', 'L',
 ];
 
 const BY_NAME = new Map<string, CodeInt>(
@@ -58,9 +60,9 @@ export function isAbsence(c: number): boolean {
   return c >= Code.DOV && c <= Code.NEM;
 }
 
-/** Not working that day: empty, a request (x) or an absence. */
+/** Not working that day: empty, a request (x), an absence or a whole day at the doctor's (L). */
 export function isOff(c: number): boolean {
-  return c === Code.EMPTY || c === Code.X || isAbsence(c);
+  return c === Code.EMPTY || c === Code.X || c === Code.L || isAbsence(c);
 }
 
 export const WEEKDAY_CODES: readonly CodeInt[] = [Code.R1, Code.R2, Code.O20, Code.O, Code.N];

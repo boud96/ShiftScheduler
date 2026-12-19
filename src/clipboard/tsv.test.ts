@@ -46,9 +46,9 @@ describe('tsv', () => {
   });
 });
 
-/** Every code a cell can hold, in the order the tests put them on days 1 to 12. */
+/** Every code a cell can hold, in the order the tests put them on days 1 to 13. */
 const CODES: CodeName[] = [
-  'R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12', 'DOV', 'MD', 'OP', 'NEM', 'x',
+  'R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12', 'DOV', 'MD', 'OP', 'NEM', 'x', 'L',
 ];
 
 /** A date in January 2027. */
@@ -78,7 +78,7 @@ describe('personRowTsv', () => {
     });
     expect(personRowTsv(d, '2027-01', ids[0]).split('\t')).toEqual([
       ...CODES,
-      ...Array(19).fill(''),
+      ...Array(31 - CODES.length).fill(''),
     ]);
   });
   it('holds only that person and only that month', () => {
@@ -463,7 +463,7 @@ describe('applyPaste', () => {
     const out = applyPaste(d, write(ids[0], jan(5), code));
     expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code });
   });
-  it.each(['DOV', 'MD', 'OP', 'NEM', 'x'] as const)('stores %s as its code alone', (code) => {
+  it.each(['DOV', 'MD', 'OP', 'NEM', 'x', 'L'] as const)('stores %s as its code alone', (code) => {
     const { d, ids } = team();
     const out = applyPaste(d, write(ids[0], jan(5), code));
     expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code });
@@ -695,7 +695,7 @@ describe("copying a row with doctor's notes", () => {
 
   // Any code wins, an x and an absence included: the sheet in Excel must show those. The note is in
   // the copy only on a day that holds no code at all.
-  it.each(['R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12', 'x', 'DOV', 'MD', 'OP', 'NEM'] as const)(
+  it.each(['R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12', 'x', 'DOV', 'MD', 'OP', 'NEM', 'L'] as const)(
     'writes the code %s, not the note beside it',
     (code) => {
       const { d, ids } = team();
@@ -770,7 +770,7 @@ describe("planPaste, doctor's notes", () => {
   });
   it('lists an L that is no note as ignored, as pasted, and writes nothing for it', () => {
     const { d, ids } = team();
-    const bad = ['L', 'L 8', 'L 12-8', 'L 25-26', 'L 8:5-12', 'L 8-12 h', ' L 8 '];
+    const bad = ['L 8', 'L 12-8', 'L 25-26', 'L 8:5-12', 'L 8-12 h', ' L 8 ', 'L-', 'LL'];
     const plan = planJan(d, ids[0], jan(1), `x\t${bad.join('\t')}`);
     expect(plan.writes).toEqual([{ personId: ids[0], date: jan(1), code: 'x' }]);
     expect(plan.doctorWrites).toEqual([]);
@@ -831,21 +831,23 @@ describe("planPaste, doctor's notes", () => {
       ]);
       expect(plan.ignored).toEqual([{ row: 0, col: 0, value: 'L 8' }]);
     });
-    it('is a day column when one value is an L with a time that is no note, a bare L too', () => {
+    it('is a day column when one value is an L with a time that is no note, or a bare L', () => {
+      // A bare L is the code of a whole day at the doctor's, so it is a day value like any code.
       const { d, ids } = team();
       const plan = planJan(d, ids[0], jan(1), 'L 8\tx\nL\tR1\n l8:30-\tDOV');
       expect(plan.namesColumn).toBe(false);
       expect(plan.doctorWrites).toEqual([]);
       expect(plan.writes).toEqual([
         { personId: ids[0], date: jan(2), code: 'x' },
+        { personId: ids[1], date: jan(1), code: 'L' },
         { personId: ids[1], date: jan(2), code: 'R1' },
         { personId: ids[2], date: jan(2), code: 'DOV' },
       ]);
       expect(plan.ignored).toEqual([
         { row: 0, col: 0, value: 'L 8' },
-        { row: 1, col: 0, value: 'L' },
         { row: 2, col: 0, value: ' l8:30-' },
       ]);
+      expect(planJan(d, ids[0], jan(1), 'L\tx\nOperátor 2\tR1').namesColumn).toBe(false);
     });
     it('is names when a value is an L and a word, as a note is written without its time', () => {
       // Only an L and a digit starts like a note: `L dopoledne` (L in the morning) is no day value
@@ -1019,7 +1021,7 @@ describe("applyPaste, doctor's notes", () => {
     expect(out.doctor[jan(5)][ids[0]]).toStrictEqual(MORNING);
     expect(out.doctor[jan(6)][ids[0]]).toStrictEqual({ from: 510, to: 720 });
   });
-  it.each(['x', 'DOV', 'MD', 'OP', 'NEM'] as const)(
+  it.each(['x', 'DOV', 'MD', 'OP', 'NEM', 'L'] as const)(
     'keeps %s on the day when it adds the note',
     (code) => {
       const { d, ids } = team();
@@ -1150,4 +1152,74 @@ describe("copy a row with doctor's notes, paste it back", () => {
       expect(out.doctor[jan(1)]?.[target]).toStrictEqual(first === 'a note' ? MORNING : undefined);
     },
   );
+});
+
+// --- The whole-day Lékař (the code L) and the layers of a cell -------------------------------
+
+describe('the code L and the layers of a cell', () => {
+  it('pastes a bare L as a whole-day Lékař with the default hours, and L 8-12 as a note', () => {
+    const { d, ids } = team();
+    const plan = planJan(d, ids[0], jan(5), 'L\tL 8-12\t l ');
+    expect(plan.writes).toEqual([
+      { personId: ids[0], date: jan(5), code: 'L' },
+      { personId: ids[0], date: jan(7), code: 'L' },
+    ]);
+    expect(plan.doctorWrites).toEqual([{ personId: ids[0], date: jan(6), note: MORNING }]);
+    expect(plan.ignored).toEqual([]);
+    const out = applyPaste(d, plan);
+    expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code: 'L' });
+    expect(out.cells[jan(6)]?.[ids[0]]).toBeUndefined(); // no cell write for the note
+    expect(out.doctor[jan(6)][ids[0]]).toStrictEqual({ from: 480, to: 720 });
+  });
+
+  it('pastes a code through withCode: the note stays, what no longer fits goes', () => {
+    const { d, ids } = team();
+    const [a] = ids;
+    d.cells[jan(4)] = {
+      [a]: { code: 'R1', overtime: { from: 840, to: 960 }, homeOffice: 'first', note: 'n' },
+    };
+    d.cells[jan(5)] = { [a]: { note: 'n' } };
+    d.cells[jan(6)] = { [a]: { code: 'L', hours: 4 } };
+    d.cells[jan(7)] = { [a]: { code: 'R1', overtime: { from: 300, to: 360 } } };
+    const before = structuredClone(d);
+    const out = applyPaste(d, planJan(d, a, jan(4), 'DOV\tR1\tL\tR12'));
+    expect(out.cells[jan(4)][a]).toStrictEqual({ code: 'DOV', note: 'n' });
+    expect(out.cells[jan(5)][a]).toStrictEqual({ code: 'R1', note: 'n' });
+    expect(out.cells[jan(6)][a]).toStrictEqual({ code: 'L' });
+    expect(out.cells[jan(7)][a]).toStrictEqual({ code: 'R12', overtime: { from: 300, to: 360 } });
+    expect(d).toEqual(before);
+  });
+
+  it("copies L as L, and a cell that holds only a note as an empty field, or as its doctor's note", () => {
+    const { d, ids } = team();
+    const [a] = ids;
+    d.cells[jan(1)] = { [a]: { code: 'L', hours: 4 } };
+    d.cells[jan(2)] = { [a]: { note: 'n' } };
+    d.cells[jan(3)] = { [a]: { note: 'n' } };
+    d.doctor[jan(3)] = { [a]: MORNING };
+    d.cells[jan(4)] = {
+      [a]: { code: 'R1', overtime: { from: 840, to: 960 }, homeOffice: 'whole', note: 'n' },
+    };
+    d.doctor[jan(4)] = { [a]: MORNING };
+    expect(personRowTsv(d, '2027-01', a).split('\t')).toEqual([
+      'L', '', 'L 8-12', 'R1', ...Array(27).fill(''),
+    ]);
+  });
+
+  it('copies a row with layers and pastes it back as its codes and notes alone', () => {
+    const { d, ids } = team();
+    const [source, target] = ids;
+    d.cells[jan(1)] = { [source]: { code: 'L', hours: 4, note: 'n' } };
+    d.cells[jan(2)] = { [source]: { note: 'n' } };
+    d.doctor[jan(2)] = { [source]: MORNING };
+    d.cells[jan(3)] = { [source]: { code: 'O', homeOffice: 'second' } };
+    d.cells[jan(3)][target] = { note: 'm' }; // the target's own note stays under the pasted code
+    const row = personRowTsv(d, '2027-01', source);
+    const out = applyPaste(d, planJan(d, target, jan(1), row));
+    expect(out.cells[jan(1)][target]).toStrictEqual({ code: 'L' });
+    expect(out.cells[jan(2)]?.[target]).toBeUndefined();
+    expect(out.doctor[jan(2)][target]).toStrictEqual(MORNING);
+    expect(out.cells[jan(3)][target]).toStrictEqual({ code: 'O', note: 'm' });
+    expect(personRowTsv(out, '2027-01', target)).toBe(row);
+  });
 });

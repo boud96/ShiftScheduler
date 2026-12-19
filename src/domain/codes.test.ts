@@ -28,6 +28,11 @@ describe('codeFromName', () => {
     expect(codeFromName('')).toBe(Code.EMPTY);
     expect(codeFromName('   ')).toBe(Code.EMPTY);
   });
+  it('reads L, the whole-day Lékař, like any code', () => {
+    expect(codeFromName('L')).toBe(Code.L);
+    expect(codeFromName(' l ')).toBe(Code.L);
+    expect(nameOf(Code.L)).toBe('L');
+  });
   it('returns null for anything unknown', () => {
     expect(codeFromName('Šk.')).toBeNull();
     expect(codeFromName('R3')).toBeNull();
@@ -37,7 +42,7 @@ describe('codeFromName', () => {
 
 describe('code table', () => {
   it('keeps CODE_NAMES in step with Code', () => {
-    expect(CODE_NAMES).toHaveLength(13);
+    expect(CODE_NAMES).toHaveLength(14);
     expect(CODE_NAMES[Code.EMPTY]).toBe('');
     expect(CODE_NAMES[Code.X]).toBe('x');
     for (const [key, value] of Object.entries(Code)) {
@@ -70,11 +75,16 @@ describe('predicates', () => {
     expect(matching(isTwelveShift)).toEqual(['R12', 'N12']);
     expect(matching(isWeekdayShift)).toEqual(['R1', 'R2', 'O20', 'O', 'N']);
     expect(matching(isAbsence)).toEqual(['DOV', 'MD', 'OP', 'NEM']);
-    expect(matching(isOff)).toEqual(['', 'DOV', 'MD', 'OP', 'NEM', 'x']);
+    expect(matching(isOff)).toEqual(['', 'DOV', 'MD', 'OP', 'NEM', 'x', 'L']);
+  });
+  it('make L a day off that is neither a shift nor an absence', () => {
+    expect(isShift(Code.L)).toBe(false);
+    expect(isAbsence(Code.L)).toBe(false);
+    expect(isOff(Code.L)).toBe(true);
   });
   it('are false for values outside the table', () => {
     for (const pred of [isShift, isNight, isTwelveShift, isWeekdayShift, isAbsence, isOff]) {
-      expect(pred(13)).toBe(false);
+      expect(pred(14)).toBe(false);
       expect(pred(255)).toBe(false);
     }
   });

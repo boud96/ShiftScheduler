@@ -12,7 +12,8 @@ describe('save file', () => {
   it.each([
     ['{', 'Tohle není soubor s plánem směn.'],
     ['{"app":"other"}', 'Tohle není soubor s plánem směn.'],
-    ['{"app":"shift-scheduler","schemaVersion":3}', 'Soubor je z novější verze aplikace.'],
+    ['{"app":"shift-scheduler","schemaVersion":4}', 'Soubor je z novější verze aplikace.'],
+    ['{"app":"shift-scheduler","schemaVersion":3}', 'Soubor je poškozený.'],
     ['{"app":"shift-scheduler","schemaVersion":2}', 'Soubor je poškozený.'],
     ['{"app":"shift-scheduler","schemaVersion":1}', 'Soubor je poškozený.'],
   ])('rejects %s', (text, msg) => {
@@ -148,7 +149,7 @@ describe('serialize', () => {
   it('writes pretty JSON with the app marker first, then the data', () => {
     const d = samplePlan();
     const text = serialize(d);
-    expect(text.startsWith('{\n  "app": "shift-scheduler",\n  "schemaVersion": 2,\n')).toBe(true);
+    expect(text.startsWith('{\n  "app": "shift-scheduler",\n  "schemaVersion": 3,\n')).toBe(true);
     expect(JSON.parse(text)).toEqual({ app: 'shift-scheduler', ...d });
   });
 });
@@ -193,17 +194,17 @@ describe('parseSaveFile', () => {
     });
 
     it('checks the marker before the version', () => {
-      expect(messageOf('{"app":"other","schemaVersion":3}')).toBe(NOT_A_PLAN);
+      expect(messageOf('{"app":"other","schemaVersion":4}')).toBe(NOT_A_PLAN);
     });
   });
 
   describe('schemaVersion', () => {
-    it.each([3, 2.5, 99])('%s is from a newer version', (version) => {
+    it.each([4, 3.5, 99])('%s is from a newer version', (version) => {
       expect(errorWith((raw) => { raw.schemaVersion = version; })).toBe(TOO_NEW);
     });
 
     it('is checked before the rest of the file', () => {
-      const text = '{"app":"shift-scheduler","schemaVersion":3,"people":"nonsense"}';
+      const text = '{"app":"shift-scheduler","schemaVersion":4,"people":"nonsense"}';
       expect(messageOf(text)).toBe(TOO_NEW);
     });
 
@@ -212,7 +213,8 @@ describe('parseSaveFile', () => {
       ['zero', 0],
       ['negative', -1],
       ['not a whole number below 1', 0.5],
-      ['not a whole number between the two versions', 1.5],
+      ['not a whole number between two versions', 1.5],
+      ['not a whole number between the last two versions', 2.5],
       ['a string', '1'],
       ['null', null],
       ['a boolean', true],
@@ -523,7 +525,6 @@ describe('parseSaveFile', () => {
       ['null', null],
       ['a string', 'R1'],
       ['an array', ['R1']],
-      ['no code', {}],
       ['a numeric code', { code: 1 }],
       ['a code that does not exist', { code: 'R3' }],
       ['a code in the wrong case', { code: 'r1' }],
@@ -532,12 +533,13 @@ describe('parseSaveFile', () => {
       ['a pin that is a string', { code: 'R1', pinned: 'yes' }],
       ['a pin that is a number', { code: 'R1', pinned: 1 }],
       ['a pin that is null', { code: 'R1', pinned: null }],
+      ['a code that is null', { code: null }],
     ])('a cell holding %s is corrupt', (_what, cell) => {
       expect(errorWith((raw) => { raw.cells['2027-01-05'] = { p1: cell }; })).toBe(CORRUPT);
     });
 
     it('accepts every code the app knows, a pin of an older file too, and an empty day', () => {
-      const codes = ['R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12', 'DOV', 'MD', 'OP', 'NEM', 'x'];
+      const codes = ['R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12', 'DOV', 'MD', 'OP', 'NEM', 'x', 'L'];
       const day: Raw = {};
       codes.forEach((code, i) => { day[`q${i}`] = i % 2 ? { code, pinned: true } : { code }; });
       day.off = { code: 'N', pinned: false };
@@ -642,7 +644,7 @@ describe('save file version 2', () => {
     expect(file.settings).not.toHaveProperty('weeklyRestHours');
 
     const parsed = parseSaveFile(text);
-    expect(parsed.schemaVersion).toBe(2);
+    expect(parsed.schemaVersion).toBe(3);
     expect(parsed.doctor).toEqual({});
     expect(parsed.people).toHaveLength(8);
     expect(parsed.settings.maxDaysInRow).toBe(6);
@@ -654,26 +656,28 @@ describe('save file version 2', () => {
     expect(parsed).toEqual(expected);
   });
 
-  it('writes version 2 when an opened version 1 file is saved again', () => {
+  it('writes version 3 when an opened version 1 file is saved again', () => {
     const parsed = parseSaveFile(fileWith(asPhase1));
     const saved = serialize(parsed);
-    expect(JSON.parse(saved).schemaVersion).toBe(2);
+    expect(JSON.parse(saved).schemaVersion).toBe(3);
     expect(parseSaveFile(saved)).toEqual(parsed);
   });
 
-  it('round-trips a version 2 file', () => {
+  it('opens a version 2 file as it is, at the current version', () => {
     const data = planWithDoctor();
-    expect(data.schemaVersion).toBe(2);
-    expect(parseSaveFile(serialize(data))).toEqual(data);
+    const text = fileWith((raw) => { raw.schemaVersion = 2; }, data);
+    expect(JSON.parse(text).schemaVersion).toBe(2);
+    expect(parseSaveFile(text)).toEqual(data);
+    expect(parseSaveFile(text).schemaVersion).toBe(3);
   });
 
   it('treats a version 2 file without a doctor entry as one without notes', () => {
     expect(parsedWith((raw) => { delete raw.doctor; })).toEqual(samplePlan());
   });
 
-  it('refuses version 3 as from a newer version, whatever else the file holds', () => {
-    expect(errorWith((raw) => { raw.schemaVersion = 3; }, planWithDoctor())).toBe(TOO_NEW);
-    expect(messageOf('{"app":"shift-scheduler","schemaVersion":3}')).toBe(TOO_NEW);
+  it('refuses version 4 as from a newer version, whatever else the file holds', () => {
+    expect(errorWith((raw) => { raw.schemaVersion = 4; }, planWithDoctor())).toBe(TOO_NEW);
+    expect(messageOf('{"app":"shift-scheduler","schemaVersion":4}')).toBe(TOO_NEW);
   });
 
   describe('doctor notes', () => {
@@ -773,5 +777,156 @@ describe('save file version 2', () => {
         '2027-01-07': { p2: { from: 60, to: 120 } },
       });
     });
+  });
+});
+
+// Version 3 (Phase 2) adds the code L, with its hours, and the layers of a cell: a P, HO and a
+// note. Files of versions 1 and 2 still open, and their next save holds nothing Phase 2 deleted.
+describe('save file version 3', () => {
+  /** A valid version 3 file with `cell` for p1 on 2027-01-04. */
+  const fileWithCell = (cell: object): string => {
+    const raw: Raw = JSON.parse(serialize(newAppData()));
+    expect(raw.schemaVersion).toBe(3);
+    raw.cells['2027-01-04'] = { p1: cell };
+    return JSON.stringify(raw);
+  };
+
+  /**
+   * A file as Phase 1.1 wrote it: version 2, with pinned shifts, a doctor's note, and every
+   * setting and person entry that Phase 2 deleted, at Phase 1.1's defaults (wishLevels W1 to W10).
+   */
+  const phase11 = ((): string => {
+    const raw: Raw = JSON.parse(serialize(newAppData()));
+    raw.schemaVersion = 2;
+    Object.assign(raw.settings, {
+      minRestHours: 12,
+      maxTwelvePerMonth: 3,
+      twelveTarget: 2,
+      wishLevels: {
+        W1: 3, W2: 3, W3: 3, W4a: 3, W4b: 3, W4c: 3, W4d: 3, W5a: 3,
+        W5b: 3, W5c: 3, W5d: 3, W6: 3, W7: 3, W8: 3, W9: 3, W10: 3,
+      },
+      fairnessWindowMonths: 6,
+      festiveDays: ['12-24', '12-25', '12-26', '12-31', '01-01'],
+    });
+    for (const person of raw.people) {
+      Object.assign(person, {
+        prefs: {
+          ratings: { R1: 4 },
+          nights: 'normal',
+          weekendStyle: 'whole',
+          afterWeekend: 'any',
+          afterNights: [],
+          notes: '',
+        },
+        maxTwelve: null,
+        maxNights: null,
+        startingCounts: { twelve: 0, nights: 0, holidayTwelve: 0, festive: 0 },
+      });
+    }
+    raw.cells = {
+      '2027-01-01': { p1: { code: 'R12', pinned: true }, p2: { code: 'N12' } },
+      '2027-01-04': {
+        p1: { code: 'R1', pinned: false },
+        p3: { code: 'DOV' },
+        p4: { code: 'x', pinned: true },
+      },
+    };
+    raw.doctor = { '2027-01-04': { p1: { from: 480, to: 720 } } };
+    raw.months = {
+      '2027-01': { status: 'draft', seed: 7, generatedAt: '2026-12-01T10:00:00.000Z' },
+    };
+    return JSON.stringify(raw, null, 2);
+  })();
+
+  it('writes version 3, and round-trips L with its hours and every layer', () => {
+    const data = newAppData();
+    data.cells['2027-01-04'] = { p1: { code: 'L', hours: 4 }, p3: { note: 'jen poznámka' },
+      p2: { code: 'R1', overtime: { from: 840, to: 960 }, homeOffice: 'second', note: 'Výměna' } };
+    expect(JSON.parse(serialize(data)).schemaVersion).toBe(3);
+    expect(parseSaveFile(serialize(data))).toEqual(data);
+  });
+
+  it.each([
+    { code: 'R1', overtime: { from: 850, to: 960 } }, { code: 'R1', overtime: { from: 960, to: 840 } },
+    { code: 'L', hours: 0 }, { code: 'L', hours: 12.5 }, { code: 'L', hours: 1.1 },
+    { code: 'R1', homeOffice: 'half' }, { note: '' }, { note: 'x'.repeat(201) },
+  ])('refuses a damaged cell, case %#', (cell) => expect(() => parseSaveFile(fileWithCell(cell))).toThrow('Soubor je poškozený.'));
+
+  it.each<[string, object]>([
+    ['a P that is no object', { code: 'R1', overtime: 'P 14-16' }],
+    ['a P without an end', { code: 'R1', overtime: { from: 840 } }],
+    ['a P past the day', { code: 'R1', overtime: { from: 1380, to: 1455 } }],
+    ['hours as text', { code: 'L', hours: '4' }],
+    ['hours that are null', { code: 'L', hours: null }],
+    ['HO in another case', { code: 'R1', homeOffice: 'Whole' }],
+    ['HO that is true', { code: 'R1', homeOffice: true }],
+    ['a note that is no text', { note: 5 }],
+    ['a note that is null', { code: 'R1', note: null }],
+    ['an unknown code beside a note', { code: 'HO', note: 'n' }],
+  ])('refuses a cell with a layer of the wrong shape: %s', (_what, cell) => {
+    expect(messageOf(fileWithCell(cell))).toBe(CORRUPT);
+  });
+
+  it('takes the layers at their limits', () => {
+    const read = (cell: object) => parseSaveFile(fileWithCell(cell)).cells['2027-01-04'].p1;
+    expect(read({ code: 'L', hours: 0.25 })).toEqual({ code: 'L', hours: 0.25 });
+    expect(read({ code: 'L', hours: 12 })).toEqual({ code: 'L', hours: 12 });
+    expect(read({ note: 'x'.repeat(200) })).toEqual({ note: 'x'.repeat(200) });
+    expect(read({ code: 'R12', overtime: { from: 1080, to: 1440 } }))
+      .toEqual({ code: 'R12', overtime: { from: 1080, to: 1440 } });
+    for (const homeOffice of ['whole', 'first', 'second']) {
+      expect(read({ code: 'N', homeOffice })).toEqual({ code: 'N', homeOffice });
+    }
+  });
+
+  it('drops a P and HO that do not fit the code of their cell', () => {
+    const read = (cell: object) => parseSaveFile(fileWithCell(cell)).cells['2027-01-04'].p1;
+    expect(read({ code: 'DOV', overtime: { from: 840, to: 960 }, homeOffice: 'whole', note: 'n' })).toEqual({ code: 'DOV', note: 'n' });
+    expect(read({ code: 'R1', overtime: { from: 780, to: 900 } })).toEqual({ code: 'R1' });
+  });
+
+  it('drops hours that are not on an L, a pin and a key it does not know', () => {
+    const read = (cell: object) => parseSaveFile(fileWithCell(cell)).cells['2027-01-04'].p1;
+    expect(read({ code: 'R1', hours: 4 })).toStrictEqual({ code: 'R1' });
+    expect(read({ code: 'L', hours: 4, pinned: true })).toStrictEqual({ code: 'L', hours: 4 });
+    expect(read({ code: 'R1', futureThing: { a: 1 }, note: 'n' }))
+      .toStrictEqual({ code: 'R1', note: 'n' });
+    expect(read({ code: 'R1', overtime: { from: 840, to: 960, by: 'A' } }))
+      .toStrictEqual({ code: 'R1', overtime: { from: 840, to: 960 } });
+  });
+
+  it('measures a P against the shift times of the file', () => {
+    const raw: Raw = JSON.parse(fileWithCell({ code: 'R1', overtime: { from: 780, to: 900 } }));
+    raw.settings.shifts.R1 = { start: 300, end: 780, hours: 7.5 }; // 05:00-13:00
+    expect(parseSaveFile(JSON.stringify(raw)).cells['2027-01-04'].p1)
+      .toEqual({ code: 'R1', overtime: { from: 780, to: 900 } });
+  });
+
+  it('drops a cell left with nothing, and a day that this leaves empty', () => {
+    const parsed = parsedWith((raw) => {
+      raw.cells['2027-01-05'] = {
+        p1: {}, p2: { pinned: true }, p3: { hours: 4 }, p4: { note: 'n' },
+      };
+      raw.cells['2027-01-06'] = { p1: {}, p2: { futureThing: 1 } };
+      raw.cells['2027-01-07'] = {};
+    });
+    expect(parsed.cells['2027-01-05']).toStrictEqual({ p4: { note: 'n' } });
+    expect(parsed.cells).not.toHaveProperty('2027-01-06');
+    expect(parsed.cells['2027-01-07']).toStrictEqual({}); // empty in the file already
+    expect(parseSaveFile(serialize(parsed))).toEqual(parsed);
+  });
+
+  it('opens a Phase 1.1 file with pins and every setting Phase 2 deleted, and its next save holds none', () => {
+    // phase11: version 2, pinned shifts, the settings and person entries of Tasks 4 and 6, wishLevels with W2-W10
+    const saved = serialize(parseSaveFile(phase11));
+    expect(saved).not.toMatch(/"(pinned|minRestHours|maxTwelvePerMonth|twelveTarget|fairnessWindowMonths|festiveDays|maxTwelve|maxNights|startingCounts|nights|weekendStyle|afterWeekend|afterNights|W2|W3|W4a|W4c|W4d|W5a|W5b|W5c|W5d|W6|W7|W8|W9|W10)"/);
+    expect(parseSaveFile(saved)).toEqual(parseSaveFile(phase11));
+    expect(JSON.parse(saved).schemaVersion).toBe(3);
+    expect(parseSaveFile(saved).cells).toEqual({
+      '2027-01-01': { p1: { code: 'R12' }, p2: { code: 'N12' } },
+      '2027-01-04': { p1: { code: 'R1' }, p3: { code: 'DOV' }, p4: { code: 'x' } },
+    });
+    expect(parseSaveFile(saved).doctor).toEqual({ '2027-01-04': { p1: { from: 480, to: 720 } } });
   });
 });

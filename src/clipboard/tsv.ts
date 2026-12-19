@@ -1,4 +1,5 @@
 import { addDays, monthDays, tailDays } from '../domain/calendar';
+import { withCode } from '../domain/cell';
 import { codeFromName, nameOf } from '../domain/codes';
 import { buildMonthGrid } from '../domain/context';
 import { isDoctorNote } from '../domain/doctorNote';
@@ -10,6 +11,7 @@ import type {
   ISODate,
   MonthKey,
   PersonId,
+  StoredCell,
 } from '../domain/types';
 
 /**
@@ -34,7 +36,8 @@ const DOCTOR = new RegExp(
  * Reads a doctor's appointment as the team lead writes it in Excel, `L` with its time: `L 8-12`,
  * `L8-12`, `l 8:30 - 12:00`, `L 8.30-12` or `L 8–12`. The spaces around the cell are ignored, as
  * for a code. Anything else gives null, so that a cell which is no note is left out and not guessed
- * at: a bare `L`, one time only, an end that is not after the start (a note is a stretch of one
+ * at: a bare `L` (which a paste reads as the code of a whole day at the doctor's, before it asks
+ * here), one time only, an end that is not after the start (a note is a stretch of one
  * day), hours past 23 (24 is the end of the day, and allowed as the end only), minutes that are not
  * two digits from 00 to 59 (`8.5`, `8h30`), and text before the `L` or after the second time.
  */
@@ -59,17 +62,18 @@ export function formatDoctor(note: DoctorNote): string {
 }
 
 /**
- * One person's month as a row to paste into Excel: the code of each day, x and absences included,
- * or nothing on an empty day, separated by tabs. A shift is just its name. A day
- * with a doctor's note and no code gives the note instead (`L 8-12`, see `formatDoctor`). A cell in
- * Excel holds one thing and a code comes first, so that the sheet shows the x and the absences; the
- * note of a day that has a code stays in the app.
+ * One person's month as a row to paste into Excel: the code of each day, x, absences and a whole
+ * day at the doctor's (`L`) included, or nothing on an empty day, separated by tabs. A shift is
+ * just its name. A day with a doctor's note and no code gives the note instead (`L 8-12`, see
+ * `formatDoctor`). A cell in Excel holds one thing and a code comes first, so that the sheet shows
+ * the x and the absences; the note of a day that has a code stays in the app. No layer of a cell is
+ * copied: a cell that holds only a note is a day without a code.
  */
 export function personRowTsv(data: AppData, month: MonthKey, personId: PersonId): string {
   return monthDays(month, data.settings)
     .map(({ date }) => {
-      const cell = data.cells[date]?.[personId];
-      if (cell !== undefined) return cell.code;
+      const code = data.cells[date]?.[personId]?.code;
+      if (code !== undefined) return code;
       const note = data.doctor[date]?.[personId];
       return note === undefined ? '' : formatDoctor(note);
     })
@@ -247,9 +251,11 @@ export function planPaste(
 }
 
 /**
- * Stores the cells and the doctor's notes of a plan in a copy of `data`, over whatever they held.
- * A note goes beside the cell of its day and leaves the cell as it is, and a cell that is stored
- * leaves the notes of its day. Only `writes` and `doctorWrites` are read, so a plan built by hand
+ * Stores the cells and the doctor's notes of a plan in a copy of `data`. A code goes on its cell
+ * through `withCode`, as a code picked in the grid does: the note of the cell stays, and so do a P
+ * and HO that still fit the code, and a pasted `L` takes the default hours. A doctor's note goes
+ * beside the cell of its day and leaves the cell as it is, and a cell that is stored leaves the
+ * doctor's notes of its day. Only `writes` and `doctorWrites` are read, so a plan built by hand
  * needs no `ignored` or `namesColumn`, and one with no notes needs no `doctorWrites`. The plan is
  * taken as it is: `planPaste` makes notes only for people of `data` and only for stretches of one
  * day, as the save file asks.
@@ -260,7 +266,9 @@ export function applyPaste(
 ): AppData {
   const cells = { ...data.cells };
   for (const { personId, date, code } of plan.writes) {
-    cells[date] = { ...cells[date], [personId]: { code } };
+    // A cell given a code is never left with nothing.
+    const cell = withCode(cells[date]?.[personId], code, data.settings) as StoredCell;
+    cells[date] = { ...cells[date], [personId]: cell };
   }
   const doctor = { ...data.doctor };
   for (const { personId, date, note } of plan.doctorWrites ?? []) {

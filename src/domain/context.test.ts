@@ -138,6 +138,19 @@ describe('buildMonthGrid in detail', () => {
     ]);
     expect(jan4to13(g.fixed[0])).toEqual([1, 1, 1, 1, 1, 0, 0, 0, 0, 0]);
   });
+  it('reads a cell with only a note as empty and free, and fixes an L', () => {
+    const data = newAppData();
+    data.cells['2027-01-04'] = { p1: { note: 'n' }, p2: { code: 'L', hours: 4, note: 'n' } };
+    data.cells['2027-01-05'] = { p1: { code: 'L' } };
+    data.cells['2027-02-01'] = { p1: { note: 'n' }, p2: { code: 'L' } }; // the day after the month
+    data.cells['2026-12-24'] = { p1: { note: 'n' } }; // the week before the tail
+    const g = buildMonthGrid(data, '2027-01');
+    expect([g.rows[0][7 + 3], g.fixed[0][7 + 3]]).toEqual([Code.EMPTY, 0]);
+    expect([g.rows[1][7 + 3], g.fixed[1][7 + 3]]).toEqual([Code.L, 1]);
+    expect([g.rows[0][7 + 4], g.fixed[0][7 + 4]]).toEqual([Code.L, 1]);
+    expect(g.ctx.people.slice(0, 2).map((p) => p.nextDay)).toEqual([Code.EMPTY, Code.L]);
+    expect(g.ctx.people[0].restBefore).toBeNull();
+  });
   it('fixes the whole tail, whatever it holds', () => {
     const data = newAppData();
     data.cells['2026-12-27'] = { p1: { code: 'R1' } };
@@ -327,6 +340,40 @@ describe('applyRows in detail', () => {
     const out = applyRows(data, '2027-01', g.rows, g.fixed);
     expect(out.cells['2027-01-04']).toEqual({ p1: { code: 'N' }, p2: { code: 'DOV' }, p3: { code: 'O20' } });
     expect(out.cells['2027-01-02']).toEqual({ p4: { code: 'x' } });
+  });
+  it('writes a code through withCode: the note stays, and so does what still fits', () => {
+    const data = newAppData();
+    data.cells['2027-01-04'] = {
+      p1: { note: 'n' }, // free, and filled
+      p2: { code: 'R1', overtime: { from: 840, to: 960 }, homeOffice: 'first', note: 'm' },
+      p3: { code: 'R2', homeOffice: 'whole', note: 'k' }, // emptied
+      p4: { code: 'L', hours: 4 }, // fixed
+      p5: { code: 'R12', overtime: { from: 300, to: 360 } }, // becomes R1, which it is still before
+    };
+    const g = buildMonthGrid(data, '2027-01');
+    g.rows[0][7 + 3] = Code.R1;
+    g.rows[1][7 + 3] = Code.O; // 14:00-22:00, over the P after R1
+    g.rows[2][7 + 3] = Code.EMPTY;
+    g.rows[3][7 + 3] = Code.EMPTY;
+    g.rows[4][7 + 3] = Code.R1;
+    expect(applyRows(data, '2027-01', g.rows, g.fixed).cells['2027-01-04']).toEqual({
+      p1: { code: 'R1', note: 'n' },
+      p2: { code: 'O', homeOffice: 'first', note: 'm' },
+      p3: { note: 'k' },
+      p4: { code: 'L', hours: 4 },
+      p5: { code: 'R1', overtime: { from: 300, to: 360 } },
+    });
+  });
+  it('leaves a cell whose code the row keeps as it is, an L with its hours included', () => {
+    const data = newAppData();
+    data.cells['2027-01-04'] = {
+      p1: { code: 'L', hours: 4 },
+      p2: { code: 'R1', overtime: { from: 840, to: 960 }, homeOffice: 'second', note: 'n' },
+      p3: { note: 'n' },
+    };
+    const g = buildMonthGrid(data, '2027-01');
+    const nothingFixed = g.rows.map((row) => new Uint8Array(row.length));
+    expect(applyRows(data, '2027-01', g.rows, nothingFixed).cells).toEqual(data.cells);
   });
   it('writes month cells only, even when the fixed mask does not cover the tail', () => {
     const data = newAppData();

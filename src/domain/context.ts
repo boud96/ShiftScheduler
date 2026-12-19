@@ -1,5 +1,6 @@
 import { MINUTES_PER_DAY, TAIL_DAYS, addDays, monthDays, tailDays } from './calendar';
 import type { DayInfo } from './calendar';
+import { withCode } from './cell';
 import { Code, codeFromName, isAbsence, isShift, nameOf } from './codes';
 import type { CodeInt } from './codes';
 import { effectiveWeights } from './rules/weights';
@@ -122,10 +123,12 @@ function membersOf(data: AppData, days: DayInfo[]): Member[] {
 
 /**
  * Builds the engine's view of a month from the stored data. The context shares `settings` with
- * `data`, so it must not be edited.
+ * `data`, so it must not be edited. A row holds the code of each cell: a cell that holds no code,
+ * only a layer such as a note, reads as empty.
  *
- * A cell is fixed when it is a day of the previous month, holds x or an absence, or lies on a day
- * on which the person is not in the team. Whatever is stored on such a day stays in the row.
+ * A cell is fixed when it is a day of the previous month, holds x, an absence or a whole day at the
+ * doctor's (L), or lies on a day on which the person is not in the team. Whatever is stored on
+ * such a day stays in the row.
  *
  * What is stored for a person on day 1 of the next month goes to `EnginePerson.nextDay`, outside
  * the rows: the month's last day is judged against it, and no move can change it. Of the week
@@ -160,6 +163,7 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
         !day.inMonth ||
         !inTeam ||
         code === Code.X ||
+        code === Code.L ||
         isAbsence(code)
           ? 1
           : 0;
@@ -193,9 +197,11 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
 }
 
 /**
- * Stores `rows` in a copy of `data`: every month cell that is not fixed gets the code in `rows`,
- * a shift as `{ code }` and an empty cell as no cell at all. `rows` and `fixed` come from
- * `buildMonthGrid(data, month)`, with `rows` changed since. The input is not modified.
+ * Stores `rows` in a copy of `data`: every month cell that is not fixed gets the code in `rows`
+ * through `withCode`, so its note stays, and so do a P and HO that still fit the new code; a cell
+ * left with nothing is no cell at all. A cell whose code the row keeps is left as it is. `rows` and
+ * `fixed` come from `buildMonthGrid(data, month)`, with `rows` changed since. The input is not
+ * modified.
  */
 export function applyRows(
   data: AppData,
@@ -212,9 +218,12 @@ export function applyRows(
     const day = { ...cells[date] };
     members.forEach(({ person }, p) => {
       if (fixed[p][i] === 1) return;
+      const cell = day[person.id];
       const name = nameOf(rows[p][i] as CodeInt);
-      if (name === null) delete day[person.id];
-      else day[person.id] = { code: name };
+      if ((cell?.code ?? null) === name) return; // an L keeps its hours, a P its place
+      const next = withCode(cell, name, data.settings);
+      if (next === undefined) delete day[person.id];
+      else day[person.id] = next;
     });
     if (Object.keys(day).length > 0) cells[date] = day;
     else delete cells[date];

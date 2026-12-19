@@ -505,8 +505,8 @@ describe('removing a person', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderTeam(team(3));
     act(() => {
-      app.dispatch({ type: 'setCell', date: '2027-01-05', personId: 'p1', cell: { code: 'R1' } });
-      app.dispatch({ type: 'setCell', date: '2027-01-05', personId: 'p2', cell: { code: 'x' } });
+      app.dispatch({ type: 'setCode', date: '2027-01-05', personId: 'p1', code: 'R1' });
+      app.dispatch({ type: 'setCode', date: '2027-01-05', personId: 'p2', code: 'x' });
       const note = { from: 480, to: 720 };
       app.dispatch({ type: 'setDoctor', date: '2027-01-05', personId: 'p1', note });
       app.dispatch({ type: 'setDoctor', date: '2027-01-06', personId: 'p2', note });
@@ -537,7 +537,7 @@ describe('removing a person', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderTeam(team(2));
     act(() => {
-      app.dispatch({ type: 'setCell', date: '2027-01-05', personId: 'p1', cell: { code: 'R1' } });
+      app.dispatch({ type: 'setCode', date: '2027-01-05', personId: 'p1', code: 'R1' });
     });
     const before = app.data;
 

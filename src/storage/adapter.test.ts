@@ -176,7 +176,7 @@ describe('browserStorage with File System Access: openFile', () => {
   it.each([
     ['not a plan', 'Tohle není soubor s plánem směn.', '{'],
     ['from a newer version', 'Soubor je z novější verze aplikace.',
-      '{"app":"shift-scheduler","schemaVersion":3}'],
+      '{"app":"shift-scheduler","schemaVersion":4}'],
     ['damaged', 'Soubor je poškozený.', '{"app":"shift-scheduler","schemaVersion":1}'],
   ])('rejects a file that is %s, and keeps the handle held before', async (_w, message, bad) => {
     const { open } = stubPickers();

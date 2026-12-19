@@ -4,13 +4,12 @@ import { personRowTsv } from '../../clipboard/tsv';
 import type { PastePlan } from '../../clipboard/tsv';
 import { addMonths, fpdForMonth, weekdayCount } from '../../domain/calendar';
 import { nameOf } from '../../domain/codes';
-import type { CodeInt } from '../../domain/codes';
 import { buildMonthGrid } from '../../domain/context';
 import type { MonthGrid } from '../../domain/context';
 import { fmtH } from '../../domain/format';
 import { evaluateMonth } from '../../domain/rules/evaluate';
 import type { MonthEval } from '../../domain/rules/evaluate';
-import type { AppData, CodeName, MonthKey, PersonId, StoredCell } from '../../domain/types';
+import type { AppData, MonthKey, PersonId } from '../../domain/types';
 import { useApp } from '../store';
 import { MONTH_NAMES, MONTH_SCREEN } from '../text';
 import type { MenuChoice } from './CellMenu';
@@ -59,11 +58,6 @@ function buildView(data: AppData, month: MonthKey): MonthView {
     // A month with nothing of its own stored is one that holds requests and nothing more.
     status: data.months[month]?.status ?? 'requests',
   };
-}
-
-/** What a pick from the menu stores: the code alone. */
-function storedCell(code: CodeInt): StoredCell {
-  return { code: nameOf(code) as CodeName };
 }
 
 /**
@@ -150,8 +144,9 @@ export function MonthScreen({ initialMonth }: MonthScreenProps) {
       dispatch({ type: 'setDoctor', date, personId, note: choice.note });
       return;
     }
-    const cell = choice.type === 'clear' ? null : storedCell(choice.code);
-    dispatch({ type: 'setCell', date, personId, cell });
+    // A code goes through `withCode`, and `Vymazat` (null) leaves the note of the cell.
+    const code = choice.type === 'clear' ? null : nameOf(choice.code);
+    dispatch({ type: 'setCode', date, personId, code });
   };
 
   const closePaste = () => {

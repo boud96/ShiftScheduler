@@ -91,7 +91,7 @@ describe('newPerson', () => {
 describe('newAppData', () => {
   it('starts with 8 people, default settings and no cells, months or doctor notes', () => {
     const data = newAppData();
-    expect(data.schemaVersion).toBe(2);
+    expect(data.schemaVersion).toBe(3);
     expect(data.people.map((p) => p.id)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8']);
     expect(data.people.map((p) => p.name)).toEqual(
       Array.from({ length: 8 }, (_, i) => `Operátor ${i + 1}`));

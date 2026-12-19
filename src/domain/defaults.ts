@@ -47,7 +47,7 @@ export function newPerson(id: PersonId, name: string): Person {
 /** An empty plan with eight placeholder operators, ready for the team lead to rename. */
 export function newAppData(): AppData {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     people: Array.from({ length: 8 }, (_, i) => newPerson(`p${i + 1}`, `Operátor ${i + 1}`)),
     settings: defaultSettings(),
     cells: {},

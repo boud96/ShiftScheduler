@@ -5,8 +5,11 @@ import type { MonthGrid } from '../domain/context';
 import { newAppData, newPerson } from '../domain/defaults';
 import type {
   AppData,
+  CodeName,
   DoctorNote,
+  HomeOffice,
   ISODate,
+  Overtime,
   Person,
   PersonId,
   StoredCell,
@@ -44,27 +47,20 @@ describe('load', () => {
   });
 });
 
-describe('setCell', () => {
-  it('stores a cell and keeps the others of that day', () => {
+describe('setCode', () => {
+  const setCode = (date: ISODate, personId: PersonId, code: CodeName | null, hours?: number) =>
+    ({ type: 'setCode', date, personId, code, hours }) as const;
+
+  it('stores a code and keeps the others of that day', () => {
     const data = plan(['2027-01-04', 'p2', { code: 'R2' }]);
-    const next = reduce(data, {
-      type: 'setCell',
-      date: '2027-01-04',
-      personId: 'p1',
-      cell: { code: 'R1' },
-    });
-    expect(cellOf(next, '2027-01-04', 'p1')).toEqual({ code: 'R1' });
+    const next = reduce(data, setCode('2027-01-04', 'p1', 'R1'));
+    expect(cellOf(next, '2027-01-04', 'p1')).toStrictEqual({ code: 'R1' });
     expect(cellOf(next, '2027-01-04', 'p2')).toEqual({ code: 'R2' });
   });
 
-  it('replaces whatever the cell held', () => {
+  it('replaces the code the cell held', () => {
     const data = plan(['2027-01-04', 'p1', { code: 'R1' }]);
-    const next = reduce(data, {
-      type: 'setCell',
-      date: '2027-01-04',
-      personId: 'p1',
-      cell: { code: 'DOV' },
-    });
+    const next = reduce(data, setCode('2027-01-04', 'p1', 'DOV'));
     expect(cellOf(next, '2027-01-04', 'p1')).toStrictEqual({ code: 'DOV' });
   });
 
@@ -74,20 +70,133 @@ describe('setCell', () => {
       ['2027-01-05', 'p1', { code: 'R1' }],
       ['2027-01-05', 'p2', { code: 'R2' }],
     );
-    const set = (date: ISODate, personId: PersonId) =>
-      ({ type: 'setCell', date, personId, cell: null }) as const;
-    const first = reduce(data, set('2027-01-04', 'p1'));
+    const first = reduce(data, setCode('2027-01-04', 'p1', null));
     expect(first.cells).not.toHaveProperty('2027-01-04');
-    const second = reduce(data, set('2027-01-05', 'p1'));
+    const second = reduce(data, setCode('2027-01-05', 'p1', null));
     expect(Object.keys(second.cells['2027-01-05'])).toEqual(['p2']);
   });
 
   it('gives back the same data when there is no cell to remove', () => {
     const data = plan(['2027-01-04', 'p1', { code: 'R1' }]);
-    const clear = (date: ISODate, personId: PersonId) =>
-      reduce(data, { type: 'setCell', date, personId, cell: null });
-    expect(clear('2027-01-04', 'p2')).toBe(data);
-    expect(clear('2027-01-06', 'p1')).toBe(data);
+    expect(reduce(data, setCode('2027-01-04', 'p2', null))).toBe(data);
+    expect(reduce(data, setCode('2027-01-06', 'p1', null))).toBe(data);
+  });
+
+  it("changes and clears a code through withCode, and keeps the note and the doctor's note", () => {
+    const data = structuredClone(
+      plan([
+        '2027-01-04',
+        'p1',
+        { code: 'R1', overtime: { from: 840, to: 960 }, homeOffice: 'first', note: 'n' },
+      ]),
+    );
+    data.doctor['2027-01-04'] = { p1: { from: 480, to: 600 } };
+    deepFreeze(data);
+    const changed = reduce(data, setCode('2027-01-04', 'p1', 'O'));
+    expect(cellOf(changed, '2027-01-04', 'p1')).toStrictEqual({
+      code: 'O',
+      homeOffice: 'first',
+      note: 'n',
+    });
+    const cleared = reduce(changed, setCode('2027-01-04', 'p1', null));
+    expect(cellOf(cleared, '2027-01-04', 'p1')).toStrictEqual({ note: 'n' });
+    expect(cleared.doctor).toBe(data.doctor);
+  });
+
+  it('keeps a cell that holds only a note on Vymazat, and gives it a code', () => {
+    const data = plan(['2027-01-04', 'p1', { note: 'n' }]);
+    expect(cellOf(reduce(data, setCode('2027-01-04', 'p1', null)), '2027-01-04', 'p1'))
+      .toStrictEqual({ note: 'n' });
+    expect(cellOf(reduce(data, setCode('2027-01-04', 'p1', 'N')), '2027-01-04', 'p1'))
+      .toStrictEqual({ code: 'N', note: 'n' });
+  });
+
+  it('stores L only with hours from 0,25 to 12 in steps of 0,25', () => {
+    const data = plan(['2027-01-04', 'p1', { code: 'R1' }]);
+    const at = (hours?: number) => reduce(data, setCode('2027-01-04', 'p1', 'L', hours));
+    expect(cellOf(at(4), '2027-01-04', 'p1')).toStrictEqual({ code: 'L', hours: 4 });
+    expect(cellOf(at(0.25), '2027-01-04', 'p1')).toStrictEqual({ code: 'L', hours: 0.25 });
+    expect(cellOf(at(12), '2027-01-04', 'p1')).toStrictEqual({ code: 'L', hours: 12 });
+    expect(cellOf(at(), '2027-01-04', 'p1')).toStrictEqual({ code: 'L' }); // the default hours
+    for (const hours of [0, 12.5, 1.1, -4, Number.NaN]) expect(at(hours)).toBe(data);
+  });
+
+  it('keeps hours on an L alone', () => {
+    const data = plan();
+    const next = reduce(data, setCode('2027-01-04', 'p1', 'R1', 4));
+    expect(cellOf(next, '2027-01-04', 'p1')).toStrictEqual({ code: 'R1' });
+  });
+});
+
+describe('the layers of a cell', () => {
+  const DAY = '2027-01-04';
+  const P = (from: number, to: number): Overtime => ({ from, to });
+  /** R1 for p1, DOV for p2 and nothing for p3 on one date. */
+  const start = () => plan([DAY, 'p1', { code: 'R1' }], [DAY, 'p2', { code: 'DOV' }]);
+  const overtime = (personId: PersonId, p: Overtime | null): Action =>
+    ({ type: 'setOvertime', date: DAY, personId, overtime: p });
+  const homeOffice = (personId: PersonId, part: HomeOffice | null): Action =>
+    ({ type: 'setHomeOffice', date: DAY, personId, homeOffice: part });
+  const note = (personId: PersonId, text: string | null): Action =>
+    ({ type: 'setNote', date: DAY, personId, note: text });
+
+  it('stores a P only on a shift that it fits, in quarter hours', () => {
+    const data = start();
+    const next = reduce(data, overtime('p1', P(840, 960)));
+    expect(cellOf(next, DAY, 'p1')).toStrictEqual({ code: 'R1', overtime: P(840, 960) });
+    expect(reduce(data, overtime('p1', P(780, 900)))).toBe(data); // over the end of R1
+    expect(reduce(data, overtime('p1', P(845, 960)))).toBe(data); // not in quarter hours
+    expect(reduce(data, overtime('p2', P(840, 960)))).toBe(data); // DOV is no shift
+    expect(reduce(data, overtime('p3', P(840, 960)))).toBe(data); // nor is an empty cell
+    expect(cellOf(reduce(data, overtime('p1', P(300, 360))), DAY, 'p1'))
+      .toStrictEqual({ code: 'R1', overtime: P(300, 360) });
+  });
+
+  it('removes a P given as null, and keeps the rest of the cell', () => {
+    const data = plan([DAY, 'p1', { code: 'R1', overtime: P(840, 960), note: 'n' }]);
+    expect(cellOf(reduce(data, overtime('p1', null)), DAY, 'p1'))
+      .toStrictEqual({ code: 'R1', note: 'n' });
+    expect(reduce(data, overtime('p2', null))).toBe(data);
+  });
+
+  it('stores HO only on a shift, and a note on any cell, an empty one included', () => {
+    const data = start();
+    expect(cellOf(reduce(data, homeOffice('p1', 'first')), DAY, 'p1'))
+      .toStrictEqual({ code: 'R1', homeOffice: 'first' });
+    expect(reduce(data, homeOffice('p2', 'first'))).toBe(data);
+    expect(reduce(data, homeOffice('p3', 'whole'))).toBe(data);
+    expect(cellOf(reduce(data, note('p3', 'n')), DAY, 'p3')).toStrictEqual({ note: 'n' });
+    expect(cellOf(reduce(data, note('p2', 'n')), DAY, 'p2'))
+      .toStrictEqual({ code: 'DOV', note: 'n' });
+  });
+
+  it('removes HO given as null, and keeps the rest of the cell', () => {
+    const data = plan([DAY, 'p1', { code: 'R1', homeOffice: 'second', note: 'n' }]);
+    expect(cellOf(reduce(data, homeOffice('p1', null)), DAY, 'p1'))
+      .toStrictEqual({ code: 'R1', note: 'n' });
+    expect(reduce(data, homeOffice('p2', null))).toBe(data);
+  });
+
+  it('removes a note given as null or blank, and ignores one over 200 characters', () => {
+    const data = plan([DAY, 'p1', { code: 'R1', note: 'n' }], [DAY, 'p3', { note: 'n' }]);
+    expect(cellOf(reduce(data, note('p1', null)), DAY, 'p1')).toStrictEqual({ code: 'R1' });
+    expect(cellOf(reduce(data, note('p1', '  ')), DAY, 'p1')).toStrictEqual({ code: 'R1' });
+    expect(reduce(data, note('p3', '')).cells[DAY]).not.toHaveProperty('p3'); // nothing is left
+    expect(reduce(data, note('p2', null))).toBe(data);
+    expect(cellOf(reduce(data, note('p1', '  Výměna \n')), DAY, 'p1'))
+      .toStrictEqual({ code: 'R1', note: 'Výměna' });
+    expect(cellOf(reduce(data, note('p1', 'x'.repeat(200))), DAY, 'p1'))
+      .toStrictEqual({ code: 'R1', note: 'x'.repeat(200) });
+    expect(reduce(data, note('p1', 'x'.repeat(201)))).toBe(data);
+  });
+
+  it('leaves a plan with layers that saves and opens as it is', () => {
+    let data: AppData = start();
+    data = reduce(data, overtime('p1', P(1200, 1260)));
+    data = reduce(data, homeOffice('p1', 'second'));
+    data = reduce(data, note('p3', 'jen poznámka'));
+    data = reduce(data, { type: 'setCode', date: DAY, personId: 'p4', code: 'L', hours: 3.5 });
+    expect(parseSaveFile(serialize(data))).toEqual(data);
   });
 });
 
@@ -139,8 +248,8 @@ describe('setDoctor', () => {
     const next = set(data, '2027-01-04', 'p1', NOTE);
     expect(cellOf(next, '2027-01-04', 'p1')).toStrictEqual({ code: 'R1' });
     expect(next.doctor['2027-01-04'].p1).toStrictEqual(NOTE);
-    // And the cell goes with setCell alone: a note stays when the cell is cleared.
-    const clear: Action = { type: 'setCell', date: '2027-01-04', personId: 'p1', cell: null };
+    // And the cell goes with setCode alone: a note stays when the cell is cleared.
+    const clear: Action = { type: 'setCode', date: '2027-01-04', personId: 'p1', code: null };
     const cleared = reduce(next, clear);
     expect(cleared.doctor['2027-01-04'].p1).toStrictEqual(NOTE);
   });
@@ -259,10 +368,10 @@ describe('applyGenerated', () => {
 
   /** The action that clears a cell. */
   const clear = (date: ISODate, personId: PersonId): Action => ({
-    type: 'setCell',
+    type: 'setCode',
     date,
     personId,
-    cell: null,
+    code: null,
   });
 
   const person = (data: AppData, id: PersonId) => data.people.find((p) => p.id === id) as Person;
@@ -336,22 +445,22 @@ describe('applyGenerated', () => {
     );
     // Meanwhile the team lead enters an absence, asks for x on another cell and fills a third.
     let edited = reduce(start, {
-      type: 'setCell',
+      type: 'setCode',
       date: '2027-01-12',
       personId: 'p6',
-      cell: { code: 'NEM' },
+      code: 'NEM',
     });
     edited = reduce(edited, {
-      type: 'setCell',
+      type: 'setCode',
       date: '2027-01-13',
       personId: 'p6',
-      cell: { code: 'x' },
+      code: 'x',
     });
     edited = reduce(edited, {
-      type: 'setCell',
+      type: 'setCode',
       date: '2027-01-14',
       personId: 'p6',
-      cell: { code: 'MD' },
+      code: 'MD',
     });
     const next = apply(edited, grid, rows);
     expect(cellOf(next, '2027-01-12', 'p6')).toStrictEqual({ code: 'NEM' });
@@ -389,10 +498,10 @@ describe('applyGenerated', () => {
     const grid = buildMonthGrid(start, MONTH);
     const rows = generated(grid);
     const edited = reduce(start, {
-      type: 'setCell',
+      type: 'setCode',
       date: '2027-01-01',
       personId: 'p1',
-      cell: { code: 'R2' }, // a shift is a free cell, where the run holds the x
+      code: 'R2', // a shift is a free cell, where the run holds the x
     });
     const next = apply(edited, grid, rows);
     expect(cellOf(next, '2027-01-01', 'p1')).toStrictEqual({ code: 'R2' });
@@ -404,7 +513,7 @@ describe('applyGenerated', () => {
     const begin = edit(
       start,
       { type: 'updatePerson', person: { ...person(start, 'p4'), activeFrom: '2027-01-11' } },
-      { type: 'setCell', date: '2027-01-05', personId: 'p4', cell: { code: 'R1' } },
+      { type: 'setCode', date: '2027-01-05', personId: 'p4', code: 'R1' },
     );
     const grid = buildMonthGrid(begin, MONTH);
     const rows = generated(grid, ['p4', '2027-01-12', Code.R2]);
@@ -479,7 +588,7 @@ describe('applyGenerated', () => {
     const edited = edit(
       start,
       { type: 'addPerson', id: 'p9' },
-      { type: 'setCell', date: '2027-01-12', personId: 'p9', cell: { code: 'O' } },
+      { type: 'setCode', date: '2027-01-12', personId: 'p9', code: 'O' },
     );
     const next = apply(edited, grid, rows);
     expect(cellOf(next, '2027-01-12', 'p9')).toStrictEqual({ code: 'O' });

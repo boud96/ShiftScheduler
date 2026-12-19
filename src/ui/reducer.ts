@@ -1,12 +1,24 @@
+import {
+  NOTE_MAX,
+  isDoctorHours,
+  isHomeOffice,
+  isOvertime,
+  overtimeSide,
+  shiftOf,
+  withCode,
+} from '../domain/cell';
 import { applyRows, buildMonthGrid } from '../domain/context';
 import { newPerson } from '../domain/defaults';
 import { isDoctorNote } from '../domain/doctorNote';
 import type {
   AppData,
+  CodeName,
   DoctorNote,
+  HomeOffice,
   ISODate,
   MonthKey,
   MonthMeta,
+  Overtime,
   Person,
   PersonId,
   Settings,
@@ -21,7 +33,25 @@ import type { PastePlan } from '../clipboard/tsv';
  */
 export type Action =
   | { type: 'load'; data: AppData }
-  | { type: 'setCell'; date: ISODate; personId: PersonId; cell: StoredCell | null }
+  /**
+   * Gives the cell of a person on a day a code, or none for null (`Vymazat`), through
+   * `withCode`: the note stays, and so do a P and HO that still fit the code. `hours` are those of
+   * an L, kept on an L only; without them an L takes the default hours. Hours outside
+   * `DOCTOR_HOURS` are ignored: the action does nothing.
+   */
+  | { type: 'setCode'; date: ISODate; personId: PersonId; code: CodeName | null; hours?: number }
+  /**
+   * Stores a P on the cell, or removes it for null. A P is stored only in quarter hours of one day,
+   * on a cell with a shift that it does not overlap (`overtimeSide`); any other is ignored.
+   */
+  | { type: 'setOvertime'; date: ISODate; personId: PersonId; overtime: Overtime | null }
+  /** Stores HO on the cell, or removes it for null. It is stored only on a cell with a shift. */
+  | { type: 'setHomeOffice'; date: ISODate; personId: PersonId; homeOffice: HomeOffice | null }
+  /**
+   * Stores the note of the cell, trimmed, on any cell, an empty one included. A note that is null
+   * or blank removes it; one of more than `NOTE_MAX` characters is ignored.
+   */
+  | { type: 'setNote'; date: ISODate; personId: PersonId; note: string | null }
   /**
    * Stores the doctor's note of a person on a day beside the day's cell, which it does not touch;
    * null deletes the note. A person who is not in the team, and a note that is not a time span of
@@ -93,14 +123,71 @@ function withoutPerson<T>(record: ByDay<T>, personId: PersonId): ByDay<T> {
   return rest;
 }
 
-function setCell(
+/** The data with the cell of the person on the date replaced; undefined removes it. */
+function putCell(
   data: AppData,
   date: ISODate,
   personId: PersonId,
-  cell: StoredCell | null,
+  cell: StoredCell | undefined,
 ): AppData {
-  const cells = putByDay(data.cells, date, personId, cell);
+  const cells = putByDay(data.cells, date, personId, cell ?? null);
   return cells === data.cells ? data : { ...data, cells };
+}
+
+/** The cell without one of its layers, or undefined when that leaves nothing. */
+function withoutLayer(
+  cell: StoredCell,
+  layer: 'overtime' | 'homeOffice' | 'note',
+): StoredCell | undefined {
+  const rest = { ...cell };
+  delete rest[layer];
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
+function setCode(data: AppData, a: Extract<Action, { type: 'setCode' }>): AppData {
+  if (a.hours !== undefined && !isDoctorHours(a.hours)) return data;
+  const cell = data.cells[a.date]?.[a.personId];
+  return putCell(data, a.date, a.personId, withCode(cell, a.code, data.settings, a.hours));
+}
+
+function setOvertime(data: AppData, a: Extract<Action, { type: 'setOvertime' }>): AppData {
+  const cell = data.cells[a.date]?.[a.personId];
+  if (cell === undefined) return data;
+  if (a.overtime === null) {
+    return cell.overtime === undefined
+      ? data
+      : putCell(data, a.date, a.personId, withoutLayer(cell, 'overtime'));
+  }
+  const shift = shiftOf(cell.code, data.settings);
+  if (shift === null || !isOvertime(a.overtime) || overtimeSide(shift, a.overtime) === null) {
+    return data;
+  }
+  const overtime = { from: a.overtime.from, to: a.overtime.to };
+  return putCell(data, a.date, a.personId, { ...cell, overtime });
+}
+
+function setHomeOffice(data: AppData, a: Extract<Action, { type: 'setHomeOffice' }>): AppData {
+  const cell = data.cells[a.date]?.[a.personId];
+  if (cell === undefined) return data;
+  if (a.homeOffice === null) {
+    return cell.homeOffice === undefined
+      ? data
+      : putCell(data, a.date, a.personId, withoutLayer(cell, 'homeOffice'));
+  }
+  if (shiftOf(cell.code, data.settings) === null || !isHomeOffice(a.homeOffice)) return data;
+  return putCell(data, a.date, a.personId, { ...cell, homeOffice: a.homeOffice });
+}
+
+function setNote(data: AppData, a: Extract<Action, { type: 'setNote' }>): AppData {
+  const cell = data.cells[a.date]?.[a.personId];
+  const note = a.note?.trim() ?? '';
+  if (note.length > NOTE_MAX) return data;
+  if (note === '') {
+    return cell?.note === undefined
+      ? data
+      : putCell(data, a.date, a.personId, withoutLayer(cell, 'note'));
+  }
+  return putCell(data, a.date, a.personId, { ...cell, note });
 }
 
 function setDoctor(
@@ -194,8 +281,14 @@ export function reduce(data: AppData, a: Action): AppData {
   switch (a.type) {
     case 'load':
       return a.data;
-    case 'setCell':
-      return setCell(data, a.date, a.personId, a.cell);
+    case 'setCode':
+      return setCode(data, a);
+    case 'setOvertime':
+      return setOvertime(data, a);
+    case 'setHomeOffice':
+      return setHomeOffice(data, a);
+    case 'setNote':
+      return setNote(data, a);
     case 'setDoctor':
       return setDoctor(data, a.date, a.personId, a.note);
     case 'applyPaste':

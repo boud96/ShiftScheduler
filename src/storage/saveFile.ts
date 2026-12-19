@@ -1,10 +1,20 @@
+import { isDoctorHours, isHomeOffice, isNote, isOvertime, withCode } from '../domain/cell';
 import { CODE_NAMES } from '../domain/codes';
 import { defaultSettings, newPerson } from '../domain/defaults';
 import { isDoctorNote } from '../domain/doctorNote';
-import type { AppData, ISODate, Person, Settings, WishId } from '../domain/types';
+import type {
+  AppData,
+  CodeName,
+  ISODate,
+  Person,
+  PersonId,
+  Settings,
+  StoredCell,
+  WishId,
+} from '../domain/types';
 
 /** The version of the save file format that this app writes. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** The oldest version that this app still opens: Phase 1 wrote version 1. */
 const OLDEST_VERSION = 1;
@@ -76,16 +86,26 @@ const isPerson = (v: unknown): v is Json & { id: string; name: string } =>
 const isPeople = (v: unknown): v is Array<Json & { id: string; name: string }> =>
   Array.isArray(v) && v.every(isPerson) && new Set(v.map((p) => p.id)).size === v.length;
 
-const isStoredCell = (v: unknown): boolean =>
+/**
+ * A cell as a file may hold it: a code the app knows or none, and each layer of its shape. A pin of
+ * version 1 and 2 is accepted too. Whether the layers fit the code is not asked: `readCells` drops
+ * what does not, with the pin and any key the app does not know.
+ */
+const isStoredCell = (v: unknown): v is Json & { code?: CodeName; hours?: number } =>
   isObject(v) &&
-  typeof v.code === 'string' &&
-  CELL_CODES.has(v.code) &&
-  // A pin of version 1 and 2 is accepted, and dropped by `withoutPins`.
-  (v.pinned === undefined || typeof v.pinned === 'boolean');
+  (v.code === undefined || (typeof v.code === 'string' && CELL_CODES.has(v.code))) &&
+  (v.pinned === undefined || typeof v.pinned === 'boolean') &&
+  (v.hours === undefined || isDoctorHours(v.hours)) &&
+  (v.overtime === undefined || isOvertime(v.overtime)) &&
+  (v.homeOffice === undefined || isHomeOffice(v.homeOffice)) &&
+  (v.note === undefined || isNote(v.note));
+
+/** The cells of a file, before `readCells` has made them what the app keeps. */
+type FileCells = Record<ISODate, Record<PersonId, Json & { code?: CodeName; hours?: number }>>;
 
 const isDay = (v: unknown): boolean => isObject(v) && Object.values(v).every(isStoredCell);
 
-const isCells = (v: unknown): v is AppData['cells'] =>
+const isCells = (v: unknown): v is FileCells =>
   isObject(v) && Object.entries(v).every(([date, day]) => isCalendarDate(date) && isDay(day));
 
 const isMonth = (v: unknown): boolean =>
@@ -130,14 +150,24 @@ function without(given: Json, names: readonly string[]): Json {
   return Object.fromEntries(Object.entries(given).filter(([key]) => !names.includes(key)));
 }
 
-/** The cells with the code of each alone: a pin, which Phase 2 deleted, is dropped on opening. */
-function withoutPins(cells: AppData['cells']): AppData['cells'] {
-  return Object.fromEntries(
-    Object.entries(cells).map(([date, day]) => [
-      date,
-      Object.fromEntries(Object.entries(day).map(([id, cell]) => [id, { code: cell.code }])),
-    ]),
-  );
+/**
+ * The cells of a file as the app keeps them. Each is read through `withCode` with its own code and
+ * hours, so a pin (which Phase 2 deleted), a layer that does not fit the code, such as a P on an
+ * absence, and a key that the app does not know are dropped (ruling R28). The shifts of `settings`
+ * tell where a P fits. A cell left with nothing is dropped, and so is a day that this leaves
+ * empty; a day that was empty in the file stays.
+ */
+function readCells(cells: FileCells, settings: Settings): AppData['cells'] {
+  const read: AppData['cells'] = {};
+  for (const [date, day] of Object.entries(cells)) {
+    const kept: Record<PersonId, StoredCell> = {};
+    for (const [id, cell] of Object.entries(day)) {
+      const next = withCode(cell as StoredCell, cell.code ?? null, settings, cell.hours);
+      if (next !== undefined) kept[id] = next;
+    }
+    if (Object.keys(kept).length > 0 || Object.keys(day).length === 0) read[date] = kept;
+  }
+  return read;
 }
 
 /** The settings that Phase 2 deleted: an older file still holds them. */
@@ -202,22 +232,29 @@ function completePerson(given: Json & { id: string; name: string }): Person {
 /**
  * Reads the text of a save file. It throws a `SaveFileError` for a file that is not a plan, one
  * from a newer version of the app, or one that is damaged. The checks are what the app relies on
- * when it builds a month: people with their own ids, cells on real dates holding real codes,
- * doctor's notes on real dates with a real time of day, months with a status. A doctor's note of a
- * person who is not in the file is dropped, not refused (a cell of such a person is kept): the app
- * makes none, so it comes from a hand edit. A person is completed from the defaults where the file
- * lacks an entry (see `completePerson`), and so are the settings. Anything else is trusted as the
- * app wrote it. Keys the app does not know are dropped at the top level and from a person itself;
- * inside the settings, a person's preferences and allowance, the cells, the
- * months and the notes they are kept as they are. A file the app wrote always passes.
+ * when it builds a month: people with their own ids, cells on real dates, doctor's notes on real
+ * dates with a real time of day, months with a status. A cell holds a code the app knows or none,
+ * and each of its layers has its shape: a P in quarter hours of one day, the hours of an L from
+ * 0,25 to 12 in steps of 0,25, one of the three parts of HO, a note of 1 to `NOTE_MAX` characters;
+ * a cell with anything else makes the file damaged. A doctor's note of a person who is not in the
+ * file is dropped, not refused (a cell of such a person is kept): the app makes none, so it comes
+ * from a hand edit. A person is completed from the defaults where the file lacks an entry (see
+ * `completePerson`), and so are the settings. Anything else is trusted as the app wrote it. Keys
+ * the app does not know are dropped at the top level, from a person itself and from a cell; inside
+ * the settings, a person's preferences and allowance, the months and the doctor's notes they are
+ * kept as they are. A file the app wrote always passes.
  *
- * The settings and the person entries of the rules that Phase 2 deleted are dropped by name, and
- * `wishLevels` keeps only the wishes the app has.
- * A cell of an older file may carry `pinned` as a boolean: it is accepted and left out of the cell.
+ * Each cell is then read as `withCode(cell, cell.code ?? null, settings, cell.hours)` (see
+ * `readCells`): a pin, a layer that does not fit the code of its cell and an unknown key go
+ * (ruling R28), and a cell left with nothing is dropped. The settings and the person entries of
+ * the rules that Phase 2 deleted are dropped by name, and `wishLevels` keeps only the wishes the
+ * app has.
  *
- * Version 1, which Phase 1 wrote, is opened too. It differs from version 2 only by what it lacks:
- * the doctor's notes and three settings. All of them are completed from the defaults (no notes),
- * and the result is of the current version, so the next save writes version 2.
+ * Versions 1 and 2, which Phase 1 and Phase 1.1 wrote, are opened too. Version 2 differs from
+ * version 3 only by what it lacks, the code L and the layers of a cell, besides the pins and the
+ * settings that are dropped. Version 1 lacks the doctor's notes and three settings as well, which
+ * are completed from the defaults (no notes). The result is of the current version, so the next
+ * save writes version 3.
  */
 export function parseSaveFile(text: string): AppData {
   let file: unknown;
@@ -242,11 +279,12 @@ export function parseSaveFile(text: string): AppData {
   ) {
     throw new SaveFileError(CORRUPT);
   }
+  const complete = completeSettings(settings);
   return {
     schemaVersion: SCHEMA_VERSION,
     people: people.map(completePerson),
-    settings: completeSettings(settings),
-    cells: withoutPins(cells),
+    settings: complete,
+    cells: readCells(cells, complete),
     doctor: withoutStrangers(doctor, new Set(people.map((person) => person.id))),
     months,
   };
