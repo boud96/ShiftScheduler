@@ -132,8 +132,9 @@ describe('evaluatePerson', () => {
 });
 
 describe('the sink', () => {
-  // M2 (O -> R1), M6 and, with no weekend shift, M12 (a warning)
-  const row = rowsOf(c, ['O R1 -'])[0];
+  // M2 (O -> R12, which the 12 h before the R1 do not make up), M6 and, with no weekend shift, M12
+  // (a warning)
+  const row = rowsOf(c, ['O R12 R1'])[0];
   it('gets every finding of a person, and changes neither the score nor the stats', () => {
     const seen: Finding[] = [];
     const withSink = evaluatePerson(c, 0, row, (f) => seen.push(f));
@@ -192,7 +193,8 @@ describe('evaluateMonth', () => {
   });
   it('lists musts first, then by first day, those without a day last', () => {
     const t = ctxFor('2027-02', 2);
-    const ev = run(t, rowsOf(t, [`${five} | - - R12 R12`, 'O R1']));
+    // the second person's O -> R12 breaks M2 on days 1-2: the 12 h before the R1 do not make it up
+    const ev = run(t, rowsOf(t, [`${five} | - - R12 R12`, 'O R12 R1']));
     const first = (f: Finding) =>
       f.days.length > 0 ? Math.min(...f.days) : Number.MAX_SAFE_INTEGER;
     const severities = ev.findings.map((f) => f.severity);
@@ -211,7 +213,7 @@ describe('evaluateMonth', () => {
     const ev = run(t, rowsOf(t, [
       'R1 N - N', // a single day off after the night of Tue: W4c; no weekend shift: M12
       `${five} | - - R12 R12`, // R12 on weekdays: M1 on those days
-      'O R1 R12 - - - N12 N | N DOV', // M2, M4; a single weekend shift: M12
+      'O R12 R1 - - - N12 N | N DOV', // M2, M4; a single weekend shift: M12
     ]));
     const musts = ev.findings.filter((f) => f.severity === 'must');
     expect(new Set(musts.map((f) => f.rule))).toEqual(new Set(['M1', 'M2', 'M4', 'M6', 'W4c']));

@@ -47,8 +47,8 @@ describe('ctxFor', () => {
   });
   it('lays the settings over the defaults', () => {
     const wishLevels = { ...defaultSettings().wishLevels, W4b: 5 as const };
-    const c = ctxFor('2027-02', 1, { minRestHours: 10, wishLevels });
-    expect(c.settings.minRestHours).toBe(10);
+    const c = ctxFor('2027-02', 1, { maxDaysInRow: 5, wishLevels });
+    expect(c.settings.maxDaysInRow).toBe(5);
     expect(c.settings.weeklyRestHours).toBe(35);
     expect(c.weights.W4b).toBe(BASE_WEIGHTS.W4b * 4);
   });
@@ -125,8 +125,9 @@ describe('run, rules, brief, units and noWishes', () => {
     expect(brief(ev, 'M9')).toEqual([]);
   });
   it('units counts the findings of a must, whatever their penalty', () => {
-    // O -> R1 leaves 8 h of rest: one finding of M2, however much HARD it is worth
-    const ev = run(c, rowsOf(c, ['O R1']));
+    // O -> R12 leaves 8 h of rest, which the 12 h before the R1 do not make up: one finding of M2,
+    // however much HARD it is worth
+    const ev = run(c, rowsOf(c, ['O R12 R1']));
     expect(rules(ev, 'M2')[0].penalty).toBe(1e9);
     expect(units(ev, c, 'M2')).toBe(1);
     expect(units(ev, c, 'M9')).toBe(0);

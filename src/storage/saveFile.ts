@@ -142,6 +142,7 @@ function withoutPins(cells: AppData['cells']): AppData['cells'] {
 
 /** The settings that Phase 2 deleted: an older file still holds them. */
 const DELETED_SETTINGS = [
+  'minRestHours',
   'maxTwelvePerMonth',
   'twelveTarget',
   'fairnessWindowMonths',

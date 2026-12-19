@@ -12,22 +12,8 @@ const c = ctxFor('2027-02', 1);
 const n = (strip: string, id: Parameters<typeof rules>[1], tail?: string) =>
   rules(run(c, rowsOf(c, [strip], tail ? [tail] : [])), id).length;
 
+// The rest between shifts (M2) is tested in rest.test.ts.
 describe('musts', () => {
-  it.each([['O R1', 1], ['O R2', 1], ['O20 R1', 1], ['O20 R2', 0], ['N R1', 1], ['N N', 0], ['R1 R1', 0]])
-    ('M2 %s → %i', (s, k) => expect(n(s as string, 'M2')).toBe(k));
-  it('M2 around weekends', () => {
-    expect(n('- - - - O20 R12', 'M2')).toBe(1);
-    expect(n('- - - - - - R12 R1', 'M2')).toBe(0);
-    expect(n('- - - - - N12 R12', 'M2')).toBe(1);
-    expect(n('- - - - N N12 N12 N', 'M2')).toBe(0);
-  });
-  it('M2 sees the previous month', () => {
-    const j = ctxFor('2027-01', 1);
-    expect(rules(run(j, rowsOf(j, ['R12'], ['- - - - - - N'])), 'M2')).toHaveLength(1);
-  });
-  it('M2 message', () => {
-    expect(rules(run(c, rowsOf(c, ['O R1'])), 'M2')[0].message).toBe('R1 hned po O: jen 8 h odpočinku (min. 12 h)');
-  });
   it('M4: x or absence blocks the night ending that morning', () => {
     expect(n('N x', 'M4')).toBe(1); expect(n('N DOV', 'M4')).toBe(1); expect(n('O x', 'M4')).toBe(0);
   });
@@ -48,7 +34,8 @@ describe('musts', () => {
     expect(sat.map((f) => f.message).sort()).toEqual(['R12 2×', 'chybí N12']);
   });
   it('scores hard violations above everything else', () => {
-    expect(run(c, rowsOf(c, ['O R1'])).score).toBeGreaterThanOrEqual(HARD);
+    // O -> R12 leaves 8 h of rest, which the 12 h before the R1 do not make up (M2, red)
+    expect(run(c, rowsOf(c, ['O R12 R1'])).score).toBeGreaterThanOrEqual(HARD);
   });
 });
 
@@ -62,43 +49,6 @@ const open = { min: 0, max: null };
 const noCoverage = { R1: open, R2: open, O20: open, O: open, N: open, R12: open, N12: open };
 /** Sat 6, Sun 7, Sat 13, Sun 14 and Sat 20 Feb 2027: five 12-hour shifts. */
 const five = '- - - - - R12 R12 | - - - - - R12 R12 | - - - - - R12';
-
-describe('M2 in detail', () => {
-  it('is one finding on both cells, worth HARD', () => {
-    expect(rules(run(c, rowsOf(c, ['O R1'])), 'M2')).toEqual([{
-      rule: 'M2', severity: 'must', person: 0, days: [c.first, c.first + 1],
-      message: 'R1 hned po O: jen 8 h odpočinku (min. 12 h)', penalty: HARD,
-    }]);
-  });
-  it('compares with the minimum in the settings and quotes it', () => {
-    const exact = ctxFor('2027-02', 1, { minRestHours: 8 });
-    expect(rules(run(exact, rowsOf(exact, ['O R1'])), 'M2')).toHaveLength(0);
-    const more = ctxFor('2027-02', 1, { minRestHours: 8.5 });
-    expect(rules(run(more, rowsOf(more, ['O R1'])), 'M2')[0].message)
-      .toBe('R1 hned po O: jen 8 h odpočinku (min. 8,5 h)');
-  });
-  it('takes the rest from the shift times in the settings, shown with a decimal comma', () => {
-    const shifts = { ...defaultSettings().shifts, R1: { start: 390, end: 870, hours: 7.5 } };
-    const k = ctxFor('2027-02', 1, { shifts });
-    expect(rules(run(k, rowsOf(k, ['O R1'])), 'M2')[0].message)
-      .toBe('R1 hned po O: jen 8,5 h odpočinku (min. 12 h)');
-  });
-  it('needs a shift on both of two consecutive days', () => {
-    expect(n('O - R1', 'M2')).toBe(0);
-    expect(n('O DOV R1', 'M2')).toBe(0);
-    expect(n('O x R1', 'M2')).toBe(0);
-    expect(n('O R1 R1', 'M2')).toBe(1);
-  });
-  it('quotes no rest at all after a night', () => {
-    expect(rules(run(c, rowsOf(c, ['N R1'])), 'M2')[0].message)
-      .toBe('R1 hned po N: jen 0 h odpočinku (min. 12 h)');
-  });
-  it('reports a pair across the month boundary, with the tail day in it, and none inside', () => {
-    const f = rules(run(c, rowsOf(c, ['R1'], ['- - - - - - O'])), 'M2');
-    expect(f.map((x) => x.days)).toEqual([[c.first - 1, c.first]]);
-    expect(n('', 'M2', '- - - - - O R1')).toBe(0);
-  });
-});
 
 describe('M4 in detail', () => {
   it('is one finding on the night and the next day', () => {
@@ -207,11 +157,12 @@ describe('must units and scores', () => {
     coverage: noCoverage, wishLevels: noWishes(), minWeekendShifts: 0,
   });
   it('count a unit per broken rule or shift over the limit, and one for being below FPD', () => {
-    const rest = run(k, rowsOf(k, ['O R1']));
+    // O -> R12 leaves 8 h of rest, which the 12 h before the R1 do not make up: M2, red
+    const rest = run(k, rowsOf(k, ['O R12 R1']));
     expect(rest.persons[0].mustUnits).toBe(2); // M2 and M6
     expect(rest.days.every((d) => d.mustUnits === 0)).toBe(true);
     expect(rest.mustUnits).toBe(2);
-    expect(rest.score).toBe(HARD + BELOW_FPD * (150 - 15));
+    expect(rest.score).toBe(HARD + BELOW_FPD * (150 - 26.5));
     const twelve = run(k, rowsOf(k, [five]));
     expect(twelve.persons[0].mustUnits).toBe(1); // only M6: a 12-hour shift has no maximum
     expect(twelve.score).toBe(BELOW_FPD * (150 - 57.5));
@@ -227,10 +178,10 @@ describe('must units and scores', () => {
 // The morning after the last night of the month, and the shift after the last one, are on day 1 of
 // the next month. The engine reads what is stored there for each person (`nextDay`), as it reads
 // the tail of the previous month, and judges the pairs of days that the end of the month makes.
+// Those of the rest between shifts (M2) are tested in rest.test.ts.
 describe('the day after the month', () => {
   // February 2027 ends on Sun 28 Feb, a 12-hour day, and March on Wed 31 Mar, a weekday.
-  const feb = (nextDay?: CodeName, min = 12) =>
-    ctxFor('2027-02', [{ nextDay }], { minRestHours: min });
+  const feb = (nextDay?: CodeName) => ctxFor('2027-02', [{ nextDay }]);
   const mar = (nextDay?: CodeName, settings = {}) => ctxFor('2027-03', [{ nextDay }], settings);
   const lastOf = (k: ReturnType<typeof feb>) => k.days.length - 1;
   /** The findings of rule `id` when `code` is the last day of the month. */
@@ -281,53 +232,6 @@ describe('the day after the month', () => {
       g.rows[0][g.ctx.days.length - 1] = 5; // N on Fri 31 Dec
       const m4 = evaluateMonth(g.ctx, g.rows, true).findings.filter((f) => f.rule === 'M4');
       expect(m4.map((f) => f.message)).toEqual(['noční N končí ráno 1. 1., kdy je DOV']);
-    });
-  });
-
-  describe('M2', () => {
-    // The rest rule is the one of two days inside the month: the same pairs break it.
-    it.each([['O', 'R1', 1], ['O', 'R2', 1], ['O20', 'R1', 1], ['O20', 'R2', 0], ['N', 'R1', 1],
-      ['N', 'N', 0], ['R1', 'R1', 0]] as const)(
-      '%s on the last day and %s stored for the day after → %i',
-      (last, next, count) => expect(found(mar(next), last, 'M2')).toHaveLength(count),
-    );
-    it('is one finding on the last day, worth HARD, naming the date of the shift stored', () => {
-      const k = mar('R1');
-      expect(found(k, 'O', 'M2')).toEqual([{
-        rule: 'M2', severity: 'must', person: 0, days: [lastOf(k)],
-        message: 'R1 1. 4. hned po O: jen 8 h odpočinku (min. 12 h)', penalty: HARD,
-      }]);
-    });
-    it('quotes no rest at all after a night that ends where the shift begins', () => {
-      expect(found(mar('R1'), 'N', 'M2')[0].message)
-        .toBe('R1 1. 4. hned po N: jen 0 h odpočinku (min. 12 h)');
-      expect(found(mar('R2'), 'N', 'M2')[0].message)
-        .toBe('R2 1. 4. hned po N: jen 2 h odpočinku (min. 12 h)');
-    });
-    it('needs a shift on both days', () => {
-      expect(found(mar('x'), 'O', 'M2')).toEqual([]);
-      expect(found(mar('DOV'), 'N', 'M2')).toEqual([]);
-      expect(found(mar('R1'), '-', 'M2')).toEqual([]);
-      expect(found(mar('R1'), 'x', 'M2')).toEqual([]);
-    });
-    it('compares with the minimum in the settings and quotes it', () => {
-      expect(found(ctxFor('2027-03', [{ nextDay: 'R1' }], { minRestHours: 8 }), 'O', 'M2')).toEqual([]);
-      expect(found(ctxFor('2027-03', [{ nextDay: 'R1' }], { minRestHours: 8.5 }), 'O', 'M2')[0].message)
-        .toBe('R1 1. 4. hned po O: jen 8 h odpočinku (min. 8,5 h)');
-    });
-    it('takes the rest from the shift times in the settings', () => {
-      const shifts = { ...defaultSettings().shifts, R1: { start: 390, end: 870, hours: 7.5 } };
-      expect(found(mar('R1', { shifts }), 'O', 'M2')[0].message)
-        .toBe('R1 1. 4. hned po O: jen 8,5 h odpočinku (min. 12 h)');
-    });
-    it('does not look at a person who is not in the team on day 1 of the next month', () => {
-      const gone = ctxFor('2027-03', [{ nextDay: 'R1', activeTo: '2027-03-31' }]);
-      expect(found(gone, 'O', 'M2')).toEqual([]);
-    });
-    it('looks past the end of a year: December into January', () => {
-      const k = ctxFor('2027-12', [{ nextDay: 'R12' }]); // N, then R12 on Sat 1 Jan 2028
-      expect(found(k, 'N', 'M2').map((f) => f.message))
-        .toEqual(['R12 1. 1. hned po N: jen 0 h odpočinku (min. 12 h)']);
     });
   });
 

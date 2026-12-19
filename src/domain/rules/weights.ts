@@ -12,8 +12,9 @@ export const GAP = 1e7;
 /** Score of one hour below the working-time fund (M6). */
 export const BELOW_FPD = 1e5;
 /**
- * Score of a warning that has no weight of its own (ruling R24): each finding of M10, and each
- * weekend shift below the minimum (M12). A warning adds no must unit.
+ * Score of a warning that has no weight of its own (ruling R24): each finding of M10, each weekend
+ * shift below the minimum (M12), and each rest from 8 h up to 11 h that the next rest makes up
+ * (M2). A warning adds no must unit.
  */
 export const WARNING = 30;
 

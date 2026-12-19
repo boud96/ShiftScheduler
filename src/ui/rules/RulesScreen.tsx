@@ -41,14 +41,6 @@ export function RulesScreen() {
     <div className="rules-screen">
       <Section title={RULES_SCREEN.settings}>
         <NumberField
-          label={RULES_SCREEN.minRest}
-          min={8}
-          max={24}
-          step={0.5}
-          value={settings.minRestHours}
-          onChange={(minRestHours) => update({ minRestHours })}
-        />
-        <NumberField
           label={RULES_SCREEN.weeklyRest}
           min={24}
           max={48}

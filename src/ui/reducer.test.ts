@@ -644,11 +644,11 @@ describe('updateSettings', () => {
     const data = plan();
     const next = reduce(data, {
       type: 'updateSettings',
-      patch: { minRestHours: 10, generatorTimeBudgetSec: 5 },
+      patch: { weeklyRestHours: 30, generatorTimeBudgetSec: 5 },
     });
     expect(next.settings).toEqual({
       ...data.settings,
-      minRestHours: 10,
+      weeklyRestHours: 30,
       generatorTimeBudgetSec: 5,
     });
   });

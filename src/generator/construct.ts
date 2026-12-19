@@ -3,6 +3,7 @@ import type { CodeInt } from '../domain/codes';
 import { isBelowFpd } from '../domain/rules/personMusts';
 import { HARD } from '../domain/rules/weights';
 import type { ShiftName } from '../domain/types';
+import { leavesTooLittleRest } from './moves';
 import type { Move } from './moves';
 import type { SearchState } from './state';
 
@@ -18,15 +19,24 @@ const BREAKS_A_MUST = HARD / 2;
 const TIE = 1e-12;
 
 /**
+ * How much move `m` would change the score by, or Infinity for a move that is never made: one that
+ * leaves a rest under 11 h. M2 may only warn of such a rest, when the next rest makes it up, but
+ * the generator keeps every rest at 11 h or more (ruling R31).
+ */
+function deltaOf(st: SearchState, m: Move): number {
+  if (leavesTooLittleRest(st, m)) return Infinity;
+  const delta = st.tryMove(m);
+  st.revert();
+  return delta;
+}
+
+/**
  * Tries each move and makes the one that lowers the score the most, a random one of those that
- * tie. A move that breaks a must is never made. Returns whether a move was made.
+ * tie. A move that breaks a must, or leaves a rest under 11 h, is never made. Returns whether a
+ * move was made.
  */
 function makeBest(st: SearchState, rnd: () => number, moves: Move[]): boolean {
-  const deltas = moves.map((move) => {
-    const delta = st.tryMove(move);
-    st.revert();
-    return delta;
-  });
+  const deltas = moves.map((move) => deltaOf(st, move));
   let min = Infinity;
   for (const delta of deltas) if (delta < BREAKS_A_MUST && delta < min) min = delta;
   if (min === Infinity) return false;
@@ -40,8 +50,8 @@ function makeBest(st: SearchState, rnd: () => number, moves: Move[]): boolean {
 
 /**
  * The shift that the coverage asks for on a day of the month and that just one person can take
- * without breaking a must, the earliest such day first; null if there is none. A shift that no
- * one can take is passed over.
+ * without breaking a must or leaving a rest under 11 h, the earliest such day first; null if there
+ * is none. A shift that no one can take is passed over.
  */
 function forcedShift(st: SearchState): Move | null {
   const { ctx, rows, fixed } = st;
@@ -57,9 +67,7 @@ function forcedShift(st: SearchState): Move | null {
       for (let p = 0; p < rows.length && takers < 2; p++) {
         if (fixed[p][d] !== 0 || rows[p][d] !== Code.EMPTY) continue;
         const move: Move = { kind: 'set', p, d, code };
-        const delta = st.tryMove(move);
-        st.revert();
-        if (delta < BREAKS_A_MUST) {
+        if (deltaOf(st, move) < BREAKS_A_MUST) {
           takers++;
           only = move;
         }
@@ -140,8 +148,9 @@ function reachFpd(st: SearchState, rnd: () => number): void {
  * 3. While someone is below their FPD, it adds an R2 on a free and empty weekday, where it lowers
  *    the score the most.
  *
- * It never makes a move that breaks a must (that costs HARD): a shift that no one can take
- * without breaking one is left uncovered, and someone who can be given no R2 stays below FPD.
+ * It never makes a move that breaks a must (that costs HARD), nor one that leaves a rest under
+ * 11 h, of which M2 may only warn (ruling R31): a shift that no one can take without either is left
+ * uncovered, and someone who can be given no R2 stays below FPD.
  */
 export function construct(st: SearchState, rnd: () => number): void {
   coverForced(st);

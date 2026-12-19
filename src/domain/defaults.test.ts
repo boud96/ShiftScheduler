@@ -34,7 +34,6 @@ describe('defaultSettings', () => {
     const s = defaultSettings();
     expect(s.absenceHours).toBe(7.5);
     expect(s.fpdHoursPerWeekday).toBe(7.5);
-    expect(s.minRestHours).toBe(12);
   });
   it('has the limits of the newer rules: 6 days in a row, 2 weekend shifts, 35 h rest', () => {
     const s = defaultSettings();
@@ -49,7 +48,10 @@ describe('defaultSettings', () => {
   });
   it('has the generator time budget and holds no setting of the deleted rules', () => {
     const s = defaultSettings();
-    for (const gone of ['maxTwelvePerMonth', 'twelveTarget', 'fairnessWindowMonths', 'festiveDays']) {
+    const deleted = [
+      'minRestHours', 'maxTwelvePerMonth', 'twelveTarget', 'fairnessWindowMonths', 'festiveDays',
+    ];
+    for (const gone of deleted) {
       expect(s).not.toHaveProperty(gone);
     }
     expect(s.generatorTimeBudgetSec).toBe(20);

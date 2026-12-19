@@ -32,6 +32,7 @@ describe('what Phase 2 deleted', () => {
   const olderFile = (): string => {
     const raw: Record<string, any> = JSON.parse(serialize(newAppData()));
     Object.assign(raw.settings, {
+      minRestHours: 12,
       maxTwelvePerMonth: 3,
       twelveTarget: 2,
       fairnessWindowMonths: 6,
@@ -60,7 +61,7 @@ describe('what Phase 2 deleted', () => {
       ['activeFrom', 'activeTo', 'allowance', 'id', 'name', 'prefs']);
     expect(data.settings.wishLevels).toEqual({ W1: 3, W4b: 3 });
     expect(serialize(data)).not.toMatch(
-      /"(maxTwelvePerMonth|twelveTarget|fairnessWindowMonths|festiveDays|maxTwelve|maxNights|startingCounts|nights|weekendStyle|afterWeekend|afterNights|W2|W7)"/);
+      /"(minRestHours|maxTwelvePerMonth|twelveTarget|fairnessWindowMonths|festiveDays|maxTwelve|maxNights|startingCounts|nights|weekendStyle|afterWeekend|afterNights|W2|W7)"/);
   });
 });
 
@@ -430,7 +431,7 @@ describe('parseSaveFile', () => {
     it('fills in missing settings and missing entries of shifts, coverage and wishLevels', () => {
       const defaults = newAppData().settings;
       const parsed = parsedWith((raw) => {
-        raw.settings.minRestHours = 10;
+        raw.settings.weeklyRestHours = 30;
         delete raw.settings.generatorTimeBudgetSec;
         raw.settings.shifts.R1.hours = 8;
         delete raw.settings.shifts.N12;
@@ -440,7 +441,7 @@ describe('parseSaveFile', () => {
         delete raw.settings.wishLevels.W4b;
       }).settings;
       // What the file has stays.
-      expect(parsed.minRestHours).toBe(10);
+      expect(parsed.weeklyRestHours).toBe(30);
       expect(parsed.shifts.R1).toEqual({ ...defaults.shifts.R1, hours: 8 });
       expect(parsed.coverage.R2).toEqual({ min: 2, max: 3 });
       expect(parsed.wishLevels.W1).toBe(5);
@@ -452,7 +453,7 @@ describe('parseSaveFile', () => {
       // Nothing else changed.
       expect(parsed).toEqual({
         ...defaults,
-        minRestHours: 10,
+        weeklyRestHours: 30,
         shifts: { ...defaults.shifts, R1: { ...defaults.shifts.R1, hours: 8 } },
         coverage: { ...defaults.coverage, R2: { min: 2, max: 3 } },
         wishLevels: { ...defaults.wishLevels, W1: 5 },
@@ -629,7 +630,7 @@ describe('save file version 2', () => {
 
   it('opens a version 1 file with the new fields at their defaults', () => {
     const text = fileWith((raw) => {
-      raw.settings.minRestHours = 10; // a setting that the file has, and that must stay
+      raw.settings.absenceHours = 8; // a setting that the file has, and that must stay
       asPhase1(raw);
     });
     // The file is what Phase 1 wrote: none of the new fields is in it.
@@ -649,7 +650,7 @@ describe('save file version 2', () => {
     expect(parsed.settings.weeklyRestHours).toBe(35);
     // Everything else is as the file had it.
     const expected = samplePlan();
-    expected.settings.minRestHours = 10;
+    expected.settings.absenceHours = 8;
     expect(parsed).toEqual(expected);
   });
 

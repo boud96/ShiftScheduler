@@ -18,23 +18,96 @@ export function isBelowFpd(person: Pick<EnginePerson, 'fpd'>, hours: number): bo
   return person.fpd - hours > FPD_TOLERANCE;
 }
 
-/** The minutes of rest between shift `a` and shift `b` on the day after it. */
+/** The rest between two shifts that § 90 of the Labour Code asks for, in minutes: 11 h (M2). */
+export const MIN_REST_MINUTES = 660;
+/**
+ * The shortest rest between two shifts that § 90 allows, in minutes: 8 h, and only when the next
+ * rest makes up the cut (M2).
+ */
+export const SHORTEST_REST_MINUTES = 480;
+/**
+ * The rest after a shift that no shift follows on the next day, or that the stored days end with:
+ * it is not measured, and it is long.
+ */
+const LONG_REST = Infinity;
+
+/**
+ * The minutes of rest between shift `a` and shift `b` on the day after it: from the end of the one
+ * to the start of the other. Work that overlaps leaves no rest, 0. M2 measures every rest here.
+ */
 function restBetween(shifts: Settings['shifts'], a: number, b: number): number {
   const start = shifts[CODE_NAMES[b] as ShiftName].start;
   const end = shifts[CODE_NAMES[a] as ShiftName].end;
-  return MINUTES_PER_DAY + start - end;
+  return Math.max(0, MINUTES_PER_DAY + start - end);
+}
+
+/**
+ * The rest after shift `b`, before code `c` on the day after it: LONG_REST when `c` is no shift (an
+ * empty day, x, an absence) or nothing is stored for that day.
+ */
+function restAfter(shifts: Settings['shifts'], b: number, c: number): number {
+  return isShift(c) ? restBetween(shifts, b, c) : LONG_REST;
+}
+
+/**
+ * Rule M2 on shift `b` after shift `a` on the day before, `c` being the code of the day after `b`:
+ * what it costs, 0 for no finding. A rest of MIN_REST_MINUTES (11 h) or more costs nothing. One of
+ * SHORTEST_REST_MINUTES (8 h) or more is a warning, WARNING, when the next rest (the one after `b`)
+ * makes up the cut: it lasts at least 22 h minus this rest. Any other rest is red, HARD.
+ */
+function restPenalty(shifts: Settings['shifts'], a: number, b: number, c: number): number {
+  const rest = restBetween(shifts, a, b);
+  if (rest >= MIN_REST_MINUTES) return 0;
+  if (rest >= SHORTEST_REST_MINUTES && restAfter(shifts, b, c) >= 2 * MIN_REST_MINUTES - rest) {
+    return WARNING;
+  }
+  return HARD;
+}
+
+/**
+ * The text of M2's finding after the shifts it names, for the `penalty` that `restPenalty` gave the
+ * same codes. A warning quotes the next rest, unless it was not measured.
+ */
+function restMessage(
+  shifts: Settings['shifts'],
+  a: number,
+  b: number,
+  c: number,
+  penalty: number,
+): string {
+  const rest = restBetween(shifts, a, b);
+  const hours = fmtH(rest / 60);
+  if (penalty === WARNING) {
+    const next = restAfter(shifts, b, c);
+    const measured = next === LONG_REST ? '' : ` (${fmtH(next / 60)} h)`;
+    return `zkrácený odpočinek ${hours} h, vyrovnaný dalším${measured}`;
+  }
+  if (rest < SHORTEST_REST_MINUTES) {
+    return `jen ${hours} h odpočinku (min. ${fmtH(SHORTEST_REST_MINUTES / 60)} h)`;
+  }
+  const least = fmtH(MIN_REST_MINUTES / 60);
+  return `jen ${hours} h odpočinku a další ho nevyrovná (min. ${least} h)`;
+}
+
+/** Hands a finding of M2 to the sink at the level of its penalty: HARD is red, WARNING amber. */
+function reportRest(sink: Sink, p: number, days: number[], message: string, penalty: number): void {
+  if (penalty === HARD) reportMust(sink, 'M2', p, days, message, penalty);
+  else reportWarning(sink, 'M2', p, days, message, penalty);
 }
 
 /**
  * Rules M2, M4, M6 and M12 for person `p`, whose month `row` has been counted into `stats` already
  * (M6 reads `hours`, M12 `weekend`). Adds the person's must units to `stats.mustUnits` and returns
- * their score. M2, M4 and M6 are red; M12 is a warning, which adds no must unit.
+ * their score. M4 and M6 are red; M12 is a warning, which adds no must unit; M2 is red or a
+ * warning, as `restPenalty` tells.
  *
  * Rules that look at two days read the last tail day for day 1, but only a finding that touches a
  * day of the month counts. They read the day after the month too, for the pair that its last day
  * makes: what is stored for the person on day 1 of the next month (`EnginePerson.nextDay`). That
- * day is outside the row, so such a finding is on the last day alone. Without a `sink` no array,
- * string or closure is created: every one below sits inside an `if (sink !== undefined)`.
+ * day is outside the row, so such a finding is on the last day alone. M2 reads the day after its
+ * pair as well, for the next rest; the one after the day after the month is not measured, so it
+ * counts as made up (ruling R26). Without a `sink` no array, string or closure is created: every
+ * one below sits inside an `if (sink !== undefined)`.
  */
 export function personMusts(
   ctx: MonthContext,
@@ -46,7 +119,6 @@ export function personMusts(
   const { days, first, settings } = ctx;
   const { shifts } = settings;
   const person = ctx.people[p];
-  const minRest = settings.minRestHours * 60;
   let score = 0;
   let units = 0;
 
@@ -55,17 +127,18 @@ export function personMusts(
     const a = row[i - 1];
 
     if (isShift(b)) {
-      // M2: rest between a shift and the shift of the next day.
+      // M2: rest between a shift and the shift of the next day, and the rest after that one, which
+      // may make up a short one. The last day is followed by what is stored for the day after it.
       if (isShift(a)) {
-        const rest = restBetween(shifts, a, b);
-        if (rest < minRest) {
-          score += HARD;
-          units++;
+        const c = i + 1 < days.length ? row[i + 1] : person.nextDay;
+        const penalty = restPenalty(shifts, a, b, c);
+        if (penalty > 0) {
+          score += penalty;
+          if (penalty === HARD) units++;
           if (sink !== undefined) {
             const message =
-              `${CODE_NAMES[b]} hned po ${CODE_NAMES[a]}: ` +
-              `jen ${fmtH(rest / 60)} h odpočinku (min. ${fmtH(settings.minRestHours)} h)`;
-            reportMust(sink, 'M2', p, [i - 1, i], message, HARD);
+              `${CODE_NAMES[b]} hned po ${CODE_NAMES[a]}: ` + restMessage(shifts, a, b, c, penalty);
+            reportRest(sink, p, [i - 1, i], message, penalty);
           }
         }
       }
@@ -87,18 +160,19 @@ export function personMusts(
   const end = row[last];
   const next = person.nextDay;
   if (isShift(next)) {
-    // M2, as above: a shift on the last day, a shift stored for the day after.
+    // M2, as above: a shift on the last day, a shift stored for the day after. The rest after that
+    // shift lies past the stored days: it is not measured (ruling R26).
     if (isShift(end)) {
-      const rest = restBetween(shifts, end, next);
-      if (rest < minRest) {
-        score += HARD;
-        units++;
+      const penalty = restPenalty(shifts, end, next, Code.EMPTY);
+      if (penalty > 0) {
+        score += penalty;
+        if (penalty === HARD) units++;
         if (sink !== undefined) {
           const message =
             `${CODE_NAMES[next]} ${shortDate(addDays(days[last].date, 1))} ` +
             `hned po ${CODE_NAMES[end]}: ` +
-            `jen ${fmtH(rest / 60)} h odpočinku (min. ${fmtH(settings.minRestHours)} h)`;
-          reportMust(sink, 'M2', p, [last], message, HARD);
+            restMessage(shifts, end, next, Code.EMPTY, penalty);
+          reportRest(sink, p, [last], message, penalty);
         }
       }
     }

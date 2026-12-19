@@ -24,7 +24,6 @@ export function defaultSettings(): Settings {
       R12: { min: 1, max: 1 },
       N12: { min: 1, max: 1 },
     },
-    minRestHours: 12,
     maxDaysInRow: 6,
     minWeekendShifts: 2,
     weeklyRestHours: 35,

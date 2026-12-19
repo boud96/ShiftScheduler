@@ -164,7 +164,6 @@ export const MONTH_SCREEN = {
 export const RULES_SCREEN = {
   settings: 'Nastavení',
   wishes: 'Důležitost přání',
-  minRest: 'Odpočinek mezi směnami (h)',
   weeklyRest: 'Týdenní odpočinek (h)',
   maxDaysInRow: 'Max. dní v kuse',
   minWeekendShifts: 'Min. víkendových směn za měsíc',

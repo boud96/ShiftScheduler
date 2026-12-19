@@ -292,7 +292,10 @@ describe('generator limits', () => {
 });
 
 describe('rest pre-filter', () => {
-  /** The pairs of days with too little rest that the engine finds (M2). */
+  /**
+   * The pairs of days with under 11 h of rest that the engine finds (M2): red, or a warning for a
+   * rest from 8 h that the next rest makes up. The pre-filter keeps the 11 h of the law for both.
+   */
   const restFindings = (ctx: MonthContext, rows: Uint8Array[]) =>
     evaluateMonth(ctx, rows, true).findings.filter((f) => f.rule === 'M2');
 
@@ -322,14 +325,12 @@ describe('rest pre-filter', () => {
     }
   }
 
-  // The rest rule comes from the settings: the defaults, a shorter and a longer rest, other times.
+  // The rest is the law's 11 h, measured from the shift times: the defaults, and other times.
   const variants: Array<[string, (s: Settings) => void]> = [
-    ['12 h of rest', () => {}],
-    ['10 h of rest', (s) => (s.minRestHours = 10)],
+    ['the default times', () => {}],
     [
-      '14 h of rest, R2 from 7:00 to 15:00',
+      'R2 from 7:00 to 15:00',
       (s) => {
-        s.minRestHours = 14;
         s.shifts.R2 = { start: 420, end: 900, hours: 7.5 };
       },
     ],
@@ -342,8 +343,9 @@ describe('rest pre-filter', () => {
 
   /**
    * Walks random moves over a month in which a HARD must is broken, and checks the verdict of the
-   * pre-filter on each against the engine. Returns how many moves it flagged and let pass, and how
-   * many left too little rest at the end of the month, against the day after it.
+   * pre-filter on each against the engine: the engine finds an M2 finding, red or a warning,
+   * exactly when the pre-filter flags the move. Returns how many moves it flagged and let pass,
+   * and how many left too little rest at the end of the month, against the day after it.
    */
   function compare(adjust: (s: Settings) => void, shiftsOnTheFirst: boolean) {
     const { data, month } = scenario('jan2027'); // a tail of nights, and requests
@@ -400,7 +402,7 @@ describe('rest pre-filter', () => {
     },
   );
 
-  it('skips, while no HARD must is broken, only moves the search could never keep', () => {
+  it('skips, while no HARD must is broken, the moves that leave under 11 h of rest', () => {
     const g = jan();
     const st = new SearchState(g.ctx, g.rows, g.fixed);
     const rnd = mulberry32(32);
@@ -412,11 +414,7 @@ describe('rest pre-filter', () => {
     let skipped = 0;
     for (let k = 0; k < 3000; k++) {
       const u = proposeMove(unfiltered, rnd);
-      if (u && leavesTooLittleRest(st, u)) {
-        skipped++;
-        expect(st.tryMove(u)).toBeGreaterThan(HARD / 2);
-        st.revert();
-      }
+      if (u && leavesTooLittleRest(st, u)) skipped++;
       const m = proposeMove(st, rnd);
       if (!m) continue;
       expect(leavesTooLittleRest(st, m)).toBe(false);
@@ -456,7 +454,7 @@ describe('pre-filter of the musts that cost HARD', () => {
   ];
 
   it.each(months)(
-    'tells exactly the moves that make the score worse by HARD / 2 or more (%s)',
+    'tells exactly the moves that leave under 11 h of rest or break another must that costs HARD (%s)',
     (_, make, expected) => {
       const g = make();
       const st = new SearchState(g.ctx, g.rows, g.fixed);
@@ -475,16 +473,21 @@ describe('pre-filter of the musts that cost HARD', () => {
         if (!m) continue;
         kinds.add(m.kind);
         const verdict = breaksHardMust(st, m);
+        const rest = leavesTooLittleRest(st, m);
         const delta = st.tryMove(m);
-        expect(delta >= HARD / 2, JSON.stringify(m)).toBe(verdict);
+        // a rest from 8 h that the next rest makes up is only a warning, which the filter flags too
+        expect(verdict, JSON.stringify(m))
+          .toBe(rest || hardRules(g.ctx, st.rows).some((r) => r !== 'M2'));
+        // any other move is flagged exactly when it makes the score worse by HARD / 2 or more
+        if (!rest) expect(delta >= HARD / 2, JSON.stringify(m)).toBe(verdict);
         if (verdict) {
           breaking++;
           for (const rule of hardRules(g.ctx, st.rows)) broken.add(rule);
         } else {
           keeping++;
         }
-        // walk on, but never into a month with a HARD must broken
-        if (!verdict && rnd() < 0.5) st.commit();
+        // walk on, but never into a month with a HARD must broken or a rest under 11 h
+        if (!verdict && delta < HARD / 2 && rnd() < 0.5) st.commit();
         else st.revert();
       }
       expect(breaking).toBeGreaterThan(300);
@@ -673,5 +676,28 @@ describe('construct', () => {
       '2027-02-13 chybí R12',
       '2027-02-14 chybí R12',
     ]);
+  });
+
+  it('leaves a shift uncovered rather than give a rest under 11 h, of which M2 only warns', () => {
+    // Operátor 1 alone, with x on every day of February but Fri 5 and Sat 6, and a coverage that
+    // asks for an O on a weekday and an R12 on a 12-hour day. After the O of the Friday, the R12 of
+    // the Saturday leaves 8 h of rest, which the x of the Sunday makes up: M2 would warn of it and
+    // no more, but the generator keeps every rest at 11 h or more (ruling R31).
+    const data = newAppData();
+    data.people = data.people.slice(0, 1);
+    for (const range of Object.values(data.settings.coverage)) range.min = 0;
+    data.settings.coverage.O.min = 1;
+    data.settings.coverage.R12.min = 1;
+    for (let day = 1; day <= 28; day++) {
+      const date = `2027-02-${String(day).padStart(2, '0')}`;
+      if (day !== 5 && day !== 6) data.cells[date] = { p1: { code: 'x' } };
+    }
+    const g = buildMonthGrid(data, '2027-02');
+    const st = new SearchState(g.ctx, g.rows, g.fixed);
+    construct(st, mulberry32(1));
+    const at = (date: string) => g.ctx.days.findIndex((day) => day.date === date);
+    const [friday, saturday] = [at('2027-02-05'), at('2027-02-06')];
+    expect([st.rows[0][friday], st.rows[0][saturday]]).toEqual([Code.O, Code.EMPTY]);
+    expect(evaluateMonth(g.ctx, st.rows, true).findings.filter((f) => f.rule === 'M2')).toEqual([]);
   });
 });

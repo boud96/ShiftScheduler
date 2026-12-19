@@ -13,6 +13,7 @@ import { MINUTES_PER_DAY } from '../domain/calendar';
 import type { CodeInt } from '../domain/codes';
 import type { MonthContext } from '../domain/context';
 import { afterNights } from '../domain/rules/nights';
+import { MIN_REST_MINUTES } from '../domain/rules/personMusts';
 import { runMusts, weeklyRest } from '../domain/rules/restMusts';
 import type { PersonStats } from '../domain/rules/types';
 import { HARD } from '../domain/rules/weights';
@@ -70,16 +71,18 @@ const CODES = CODE_NAMES.length;
 
 /**
  * The rest rule (M2) of each month context, as a table over pairs of codes: 1 where a shift
- * `after` on the day after a shift `before` leaves less rest between them than the settings ask
- * for, 0 for every other pair. It is worked out from the shift times and `minRestHours` in the
- * same way as M2 does it, once per month context.
+ * `after` on the day after a shift `before` leaves less rest between them than the 11 h of the law
+ * (`MIN_REST_MINUTES`), 0 for every other pair. M2 finds every such rest, red, or a warning when
+ * it is 8 h or more and the next rest makes it up; the generator keeps every rest at 11 h or more
+ * (ruling R31). It is worked out from the shift times as M2 measures a rest, once per month
+ * context.
  */
 const REST_TABLES = new WeakMap<MonthContext, Uint8Array>();
 
 function restTable(ctx: MonthContext): Uint8Array {
   let table = REST_TABLES.get(ctx);
   if (table === undefined) {
-    const { shifts, minRestHours } = ctx.settings;
+    const { shifts } = ctx.settings;
     table = new Uint8Array(CODES * CODES);
     for (let before = 0; before < CODES; before++) {
       for (let after = 0; after < CODES; after++) {
@@ -88,7 +91,7 @@ function restTable(ctx: MonthContext): Uint8Array {
           MINUTES_PER_DAY +
           shifts[CODE_NAMES[after] as ShiftName].start -
           shifts[CODE_NAMES[before] as ShiftName].end;
-        if (rest < minRestHours * 60) table[before * CODES + after] = 1;
+        if (rest < MIN_REST_MINUTES) table[before * CODES + after] = 1;
       }
     }
     REST_TABLES.set(ctx, table);
@@ -184,13 +187,13 @@ function breaksRest(table: Uint8Array, st: SearchState, m: Move): boolean {
 
 /**
  * Whether move `m` would put two shifts on days next to each other with less rest between them
- * than the settings ask for (rule M2), in a pair of days that the move makes. A pair it leaves
- * as it was, or moves whole to another person (inside a `swapRange` or an `exchange`), is not
- * looked at. Day 1 is paired with the last day of the previous month, and the last day with the
- * shift that the person has stored for day 1 of the next month, as M2 does.
+ * than the 11 h of the law (rule M2, `MIN_REST_MINUTES`), in a pair of days that the move makes. A
+ * pair it leaves as it was, or moves whole to another person (inside a `swapRange` or an
+ * `exchange`), is not looked at. Day 1 is paired with the last day of the previous month, and the
+ * last day with the shift that the person has stored for day 1 of the next month, as M2 does.
  *
- * So, on a month that breaks M2 nowhere, it tells exactly the moves after which M2 finds a
- * shift with too little rest.
+ * So, on a month in which M2 finds nothing, it tells exactly the moves after which M2 finds a rest
+ * under 11 h, red or a warning.
  */
 export function leavesTooLittleRest(st: SearchState, m: Move): boolean {
   return breaksRest(restTable(st.ctx), st, m);
@@ -340,11 +343,12 @@ function breaksHard(guard: Guard, st: SearchState, m: Move): boolean {
 }
 
 /**
- * Whether move `m` would break a must that costs HARD, on a month that breaks none: too little
- * rest (M2, see `leavesTooLittleRest`), a night before a request or an absence (M4), more days in
+ * Whether move `m` would break a must that costs HARD, on a month that breaks none: a rest under
+ * 11 h (M2, see `leavesTooLittleRest`), a night before a request or an absence (M4), more days in
  * a row than allowed (M9), too little weekly rest (M11), a shift too soon after a block of nights
- * (W4c), or more people on a shift than the coverage allows (M1). On such a month it tells exactly
- * the moves that make the score worse by HARD / 2 or more.
+ * (W4c), or more people on a shift than the coverage allows (M1). On such a month, with no rest
+ * under 11 h, it tells exactly the moves that leave one, of which M2 may only warn (ruling R31),
+ * and the moves that make the score worse by HARD / 2 or more.
  */
 export function breaksHardMust(st: SearchState, m: Move): boolean {
   return breaksHard(guardOf(st.ctx), st, m);
@@ -546,8 +550,10 @@ function exchange(st: SearchState, rnd: () => number, guard: Guard | null): Move
  * (`breaksHardMust`), and picks again. Such a score breaks no such must, so the move would add
  * HARD and could take off less than HARD / 2: it would make the score worse by more than HARD / 2,
  * and the search keeps such a move with probability exp(-HARD / 2 / T), which is 0 at every
- * temperature it uses (it starts each segment at 60). With a higher score a move might mend a
- * broken HARD must as it breaks another, so every pick is proposed.
+ * temperature it uses (it starts each segment at 60). It skips a pick that leaves a rest under
+ * 11 h too, which M2 may only warn of: the generator keeps every rest at 11 h or more (ruling
+ * R31). With a higher score a move might mend a broken HARD must as it breaks another, so every
+ * pick is proposed.
  */
 export function proposeMove(st: SearchState, rnd: () => number): Move | null {
   if (st.rows.length === 0) return null; // nobody in the team this month

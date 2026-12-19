@@ -138,7 +138,7 @@ describe('the brief', () => {
     await userEvent.click(screen.getByTestId('cell-C-2027-01-07'));
     await userEvent.click(screen.getByRole('menuitem', { name: 'R1' }));
     expect(screen.getByTestId('cell-C-2027-01-07')).toHaveTextContent(/^R1$/);
-    expect(screen.getByText(/R1 hned po O: jen 8 h odpočinku/)).toBeInTheDocument();
+    expect(screen.getByText(/R1 hned po O: zkrácený odpočinek 8 h/)).toBeInTheDocument();
     expect(screen.getByTestId('totals-C')).toHaveTextContent('15 / 157,5');
     expect(screen.getByTestId('coverage-2027-01-04')).toHaveTextContent('chybí R1');
   });
@@ -1548,9 +1548,9 @@ describe('the coverage row', () => {
 // --- Kontrola ---------------------------------------------------------------------------------
 
 /**
- * C has an O on 31 December and an R12 on 1 January: only 8 h of rest, so one must is broken. A
- * has an R1 on 4 January and an N on the 5th, with no day off between: so one warning (W4b) is
- * shown.
+ * C has an O on 31 December and an R12 on 1 and 2 January: only 8 h of rest before the first R12,
+ * which the 12 h after it do not make up, so one must is broken. A has an R1 on 4 January and an N
+ * on the 5th, with no day off between: so one warning (W4b) is shown.
  */
 function oneMustOneWarning(): AppData {
   const data = calm();
@@ -1559,10 +1559,12 @@ function oneMustOneWarning(): AppData {
   put(data, '2027-01-05', 'A', 'N');
   put(data, '2026-12-31', 'C', 'O');
   put(data, '2027-01-01', 'C', 'R12');
+  put(data, '2027-01-02', 'C', 'R12');
   return data;
 }
 
-const M2_LINE = 'Operátor C · 1. 1.: R12 hned po O: jen 8 h odpočinku (min. 12 h)';
+const M2_LINE =
+  'Operátor C · 1. 1.: R12 hned po O: jen 8 h odpočinku a další ho nevyrovná (min. 11 h)';
 const W4B_LINE = 'Operátor A · 4. 1.: před nočními chybí den volna';
 
 describe('Kontrola', () => {
@@ -1617,7 +1619,9 @@ describe('Kontrola', () => {
     put(data, '2027-01-07', 'C', 'R1');
     renderMonth(data);
     // The cells are the 6th and the 7th: the line has the 6th.
-    expect(lines()).toEqual(['Operátor C · 6. 1.: R1 hned po O: jen 8 h odpočinku (min. 12 h)']);
+    expect(lines()).toEqual([
+      'Operátor C · 6. 1.: R1 hned po O: zkrácený odpočinek 8 h, vyrovnaný dalším',
+    ]);
   });
 
   it('takes the 1st of the month for a finding that begins in the tail', () => {
@@ -1637,7 +1641,7 @@ describe('Kontrola', () => {
     renderMonth(data);
     expect(lines()).toEqual([
       'Operátor C · 31. 1.: noční N12 končí ráno 1. 2., kdy je x',
-      'Operátor D · 31. 1.: R1 1. 2. hned po N12: jen 0 h odpočinku (min. 12 h)',
+      'Operátor D · 31. 1.: R1 1. 2. hned po N12: jen 0 h odpočinku (min. 8 h)',
       'Operátor D · 31. 1.: po nočních žádný den volna (min. 2)', // W4c, on the last day alone
     ]);
     expect(checks().getByText('Musí: 3 · Upozornění: 0')).toBeInTheDocument();
@@ -1695,8 +1699,8 @@ describe('Kontrola', () => {
     renderMonth(calm());
     expect(checks().getByText('Musí: 0 · Upozornění: 0')).toBeInTheDocument();
     await choose('C', '2027-01-06', 'O');
-    await choose('C', '2027-01-07', 'R1');
-    expect(checks().getByText('Musí: 1 · Upozornění: 0')).toBeInTheDocument();
+    await choose('C', '2027-01-07', 'R1'); // 8 h of rest, made up by the day off after
+    expect(checks().getByText('Musí: 0 · Upozornění: 1')).toBeInTheDocument();
     await choose('C', '2027-01-07', 'O20'); // 14 h of rest
     expect(checks().getByText('Musí: 0 · Upozornění: 0')).toBeInTheDocument();
     expect(lines()).toEqual([]);
@@ -1822,11 +1826,12 @@ describe('the outlines in the grid', () => {
 
   it('go when the must is fixed, and come with a new one', async () => {
     renderMonth(oneMustOneWarning());
-    await choose('C', '2027-01-01', 'N12'); // 20 h of rest after the O
+    // the 24 h of rest after the first R12 make up the 8 h before it: a warning, with no outline
+    await choose('C', '2027-01-02', 'N12');
     expect(cell('C', '2026-12-31')).not.toHaveClass('must');
     expect(cell('C', '2027-01-01')).not.toHaveClass('must');
 
-    await choose('C', '2027-01-01', 'R12');
+    await choose('C', '2027-01-02', 'R12');
     expect(cell('C', '2027-01-01')).toHaveClass('must');
   });
 

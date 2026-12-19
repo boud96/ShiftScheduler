@@ -27,8 +27,9 @@ describe('evaluateMonth order of findings', () => {
   it('puts musts before warnings, whatever the day', () => {
     // the weekend shifts nobody has are warnings (M12), with no day
     const c = ctxFor('2027-02', 2);
-    // O R1 breaks M2 on day 1-2, and both people are below FPD (M6, which has no day)
-    const ev = evaluateMonth(c, rowsOf(c, ['O R1', '-']), true);
+    // O -> R12 breaks M2 on days 1-2 (the 12 h before the R1 do not make up its 8 h), and both
+    // people are below FPD (M6, which has no day)
+    const ev = evaluateMonth(c, rowsOf(c, ['O R12 R1', '-']), true);
 
     const musts = ev.findings.filter((f) => f.severity === 'must');
     expect(musts.map((f) => f.rule)).toEqual(['M2', 'M6', 'M6']);

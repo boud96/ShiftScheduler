@@ -60,13 +60,13 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 
-/** Changes the data in a way that is easy to see: the hours of rest between shifts. */
+/** Changes the data in a way that is easy to see: the hours of the weekly rest. */
 const setRest = (hours: number) =>
   act(() => {
-    app.dispatch({ type: 'updateSettings', patch: { minRestHours: hours } });
+    app.dispatch({ type: 'updateSettings', patch: { weeklyRestHours: hours } });
   });
 
-const rest = (): number | undefined => app.data?.settings.minRestHours;
+const rest = (): number | undefined => app.data?.settings.weeklyRestHours;
 
 const abortError = () => new DOMException('The user aborted a request.', 'AbortError');
 
@@ -181,7 +181,7 @@ describe('saving to the file by itself', () => {
     expect(autoSave).not.toHaveBeenCalled();
     await advance(1);
     expect(autoSave).toHaveBeenCalledTimes(1);
-    expect(autoSave.mock.calls[0][0].settings.minRestHours).toBe(10);
+    expect(autoSave.mock.calls[0][0].settings.weeklyRestHours).toBe(10);
     expect(app.file).toMatchObject({ dirty: false, auto: true });
   });
 
@@ -219,7 +219,7 @@ describe('saving to the file by itself', () => {
     await setRest(11);
     await advance(1000);
     expect(autoSave).toHaveBeenCalledTimes(1);
-    expect(autoSave.mock.calls[0][0].settings.minRestHours).toBe(11);
+    expect(autoSave.mock.calls[0][0].settings.weeklyRestHours).toBe(11);
 
     // While it is in flight, more changes come in, each with a timer of its own.
     await setRest(10);
@@ -230,7 +230,7 @@ describe('saving to the file by itself', () => {
 
     await act(async () => first.resolve());
     expect(autoSave).toHaveBeenCalledTimes(2);
-    expect(autoSave.mock.calls[1][0].settings.minRestHours).toBe(9);
+    expect(autoSave.mock.calls[1][0].settings.weeklyRestHours).toBe(9);
 
     await advance(5000);
     expect(autoSave).toHaveBeenCalledTimes(2);
@@ -297,7 +297,7 @@ describe('saving to the file by itself', () => {
     expect(autoSave).toHaveBeenCalledTimes(2);
     const written = autoSave.mock.calls[1][0];
     expect(written.people[0].name).toBe('Jiný plán');
-    expect(written.settings.minRestHours).toBe(newAppData().settings.minRestHours);
+    expect(written.settings.weeklyRestHours).toBe(newAppData().settings.weeklyRestHours);
   });
 
   it('writes a change made to a new file after the write that was in flight', async () => {
@@ -317,7 +317,7 @@ describe('saving to the file by itself', () => {
     await advance(5000);
     const last = autoSave.mock.calls[autoSave.mock.calls.length - 1][0];
     expect(last.people[0].name).toBe('Jiný plán');
-    expect(last.settings.minRestHours).toBe(9);
+    expect(last.settings.weeklyRestHours).toBe(9);
   });
 
   it('ignores the failure of a write to a file that has been left', async () => {
@@ -353,7 +353,7 @@ describe('with the storage of a browser that writes to files', () => {
     await setRest(10);
     await advance(1000);
     expect(file.state.writes).toHaveLength(1);
-    expect(parseSaveFile(file.state.content).settings.minRestHours).toBe(10);
+    expect(parseSaveFile(file.state.content).settings.weeklyRestHours).toBe(10);
   });
 
   it('lets the file go for a new plan: the file keeps its plan, and Uložit asks for a name', async () => {
@@ -379,7 +379,7 @@ describe('with the storage of a browser that writes to files', () => {
     await act(() => app.saveFileAs());
     await setRest(9);
     await advance(1000);
-    expect(parseSaveFile(copy.state.content).settings.minRestHours).toBe(9);
+    expect(parseSaveFile(copy.state.content).settings.weeklyRestHours).toBe(9);
     expect(file.state.writes).toEqual([]);
     expect(app.file).toMatchObject({ name: 'kopie.json', dirty: false, auto: true });
   });
@@ -439,7 +439,7 @@ describe('saving to the file', () => {
       await saved;
     });
     expect(saveFile).toHaveBeenCalledTimes(1);
-    expect(saveFile.mock.calls[0][0].settings.minRestHours).toBe(10);
+    expect(saveFile.mock.calls[0][0].settings.weeklyRestHours).toBe(10);
   });
 
   it('leaves the status unsaved when the data changed while it was being saved', async () => {
@@ -483,7 +483,7 @@ describe('saving to the file', () => {
     expect(autoSave).not.toHaveBeenCalled();
     await advance(1000);
     expect(autoSave).toHaveBeenCalledTimes(1);
-    expect(autoSave.mock.calls[0][0].settings.minRestHours).toBe(11);
+    expect(autoSave.mock.calls[0][0].settings.weeklyRestHours).toBe(11);
   });
 
   it('changes nothing when the user cancels the picker', async () => {
@@ -555,7 +555,7 @@ describe('saving to a new file (Uložit jako)', () => {
     await setRest(11);
     await advance(1000);
     expect(autoSave).toHaveBeenCalledTimes(1);
-    expect(autoSave.mock.calls[0][0].settings.minRestHours).toBe(11);
+    expect(autoSave.mock.calls[0][0].settings.weeklyRestHours).toBe(11);
   });
 
   it('does nothing without data', async () => {
@@ -766,7 +766,7 @@ describe('loads, the count of times the data was replaced', () => {
 });
 
 describe('an action stamped with loads', () => {
-  const change = { type: 'updateSettings', patch: { minRestHours: 10 } } as const;
+  const change = { type: 'updateSettings', patch: { weeklyRestHours: 10 } } as const;
 
   it('is applied while the data is the one it was meant for', async () => {
     mount(memoryStorage(newAppData()));
@@ -786,7 +786,7 @@ describe('an action stamped with loads', () => {
       app.dispatch(change, meant);
     });
     expect(app.loads).toBe(meant + 1);
-    expect(rest()).toBe(12);
+    expect(rest()).toBe(35);
     expect(app.data?.people[0].name).toBe('Jiný plán');
   });
 
@@ -797,7 +797,7 @@ describe('an action stamped with loads', () => {
       app.newData();
       app.dispatch(change, meant);
     });
-    expect(rest()).toBe(12);
+    expect(rest()).toBe(35);
   });
 
   it('is applied when it carries the count of the data now held', async () => {

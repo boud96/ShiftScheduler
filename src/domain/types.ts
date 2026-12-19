@@ -48,7 +48,6 @@ export interface Settings {
   absenceHours: number;
   fpdHoursPerWeekday: number;
   coverage: Record<ShiftName, Range>;
-  minRestHours: number;
   /** The most working days a person may have in a row. */
   maxDaysInRow: number;
   /** The fewest shifts, of any code, a person has on the Saturdays and Sundays of a month. */

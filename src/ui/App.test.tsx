@@ -29,7 +29,7 @@ function EditButton() {
   return (
     <button
       type="button"
-      onClick={() => dispatch({ type: 'updateSettings', patch: { minRestHours: 10 } })}
+      onClick={() => dispatch({ type: 'updateSettings', patch: { weeklyRestHours: 30 } })}
     >
       Změnit
     </button>

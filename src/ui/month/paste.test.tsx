@@ -613,7 +613,7 @@ describe('what Použít stores', () => {
     await userEvent.click(apply());
     expect(cell('C', '2027-01-06')).toHaveTextContent('O');
     expect(cell('C', '2027-01-07')).toHaveTextContent('R1');
-    expect(screen.getByText(/Operátor C · 6\. 1\.: R1 hned po O: jen 8 h odpočinku/)).toBeVisible();
+    expect(screen.getByText(/Operátor C · 6\. 1\.: R1 hned po O: zkrácený odpočinek 8 h/)).toBeVisible();
     expect(screen.getByTestId('totals-C')).toHaveTextContent('15 / 0');
   });
 });
