@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FocusEvent, MouseEvent } from 'react';
 import type { DayInfo } from '../../domain/calendar';
 import { shiftOf } from '../../domain/cell';
@@ -157,6 +157,24 @@ export function Grid(props: GridProps) {
   /** The cell the pointer is over, and the cell that has the focus: the note of either shows. */
   const [pointed, setPointed] = useState<CellTip | null>(null);
   const [focused, setFocused] = useState<CellTip | null>(null);
+
+  // The window is placed once, where its cell was, so a scroll or a resize would leave it over
+  // another cell: it goes, as the menu does (`CellMenu`). The scroll of any box on the page
+  // reaches the window while it is captured, and the grid's own box is one.
+  const tipShown = pointed !== null || focused !== null;
+  useEffect(() => {
+    if (!tipShown) return;
+    const hide = () => {
+      setPointed(null);
+      setFocused(null);
+    };
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+    return () => {
+      window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('resize', hide);
+    };
+  }, [tipShown]);
 
   const isSelected = (personId: PersonId, date: ISODate) =>
     selected?.personId === personId && selected.date === date;

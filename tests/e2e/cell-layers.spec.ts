@@ -60,3 +60,44 @@ test('P, HO and a note are set, shown and removed', async ({ page }) => {
   await expect(cell.getByRole('img')).toHaveCount(0);
   await expect(cell).toHaveAttribute('title', 'Operátor 1 · 4. 1.');
 });
+
+test('the home-office form opens beside its cell, not at the top of the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(fileUrl);
+  await page.getByRole('button', { name: 'Začít nový' }).click();
+  await goToMonth(page, 'Leden 2027');
+  const month = page.getByRole('tabpanel', { name: 'Měsíc', exact: true });
+  // The last person's row: the list does not fit under it, and a form that took its place would
+  // end up far above the cell.
+  const cell = month.getByTestId('cell-p8-2027-01-04');
+  await cell.click();
+  await page.getByRole('menuitem', { name: 'R1', exact: true }).click();
+  await cell.click();
+  await page.getByRole('menuitem', { name: 'Home office…' }).click();
+  const form = page.getByRole('dialog');
+  await expect(form).toBeVisible();
+  const at = (await cell.boundingBox())!;
+  const box = (await form.boundingBox())!;
+  const gap = Math.min(Math.abs(box.y - (at.y + at.height)), Math.abs(box.y + box.height - at.y));
+  expect(gap).toBeLessThan(12);
+});
+
+test("the note's window goes when the grid is scrolled from under it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(fileUrl);
+  await page.getByRole('button', { name: 'Začít nový' }).click();
+  await goToMonth(page, 'Leden 2027');
+  const month = page.getByRole('tabpanel', { name: 'Měsíc', exact: true });
+  const cell = month.getByTestId('cell-p1-2027-01-20');
+  await cell.click();
+  await page.getByRole('menuitem', { name: 'Poznámka…' }).click();
+  await page.getByRole('textbox', { name: 'Poznámka' }).fill('Výměna s B');
+  await page.getByRole('button', { name: 'Uložit poznámku' }).click();
+  // The menu gave the focus back to the cell, so the window shows under it.
+  await expect(cell).toBeFocused();
+  await expect(page.getByRole('tooltip')).toHaveText('Výměna s B');
+  await month.locator('.month-grid-scroll').evaluate((box) => {
+    box.scrollLeft += 150;
+  });
+  await expect(page.getByRole('tooltip')).toBeHidden();
+});

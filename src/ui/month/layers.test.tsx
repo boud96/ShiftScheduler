@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
@@ -195,4 +195,22 @@ it('drops P and HO and keeps the note when the code becomes an absence', async (
   expect(stored(MONDAY, 'A')).toEqual({ code: 'DOV', note: 'x' });
   expect(within(cell('A', MONDAY)).queryByRole('img', { name: 'přesčas' })).toBeNull();
   expect(within(cell('A', MONDAY)).queryByRole('img', { name: 'home office' })).toBeNull();
+});
+
+it.each([
+  ['scrolled', 'scroll'],
+  ['resized', 'resize'],
+])('hides the note window of a cell when the page is %s', async (_, kind) => {
+  const data = plan(1);
+  (data.cells[MONDAY] ??= {}).A = { code: 'R1', note: 'Výměna s B' };
+  renderMonth(data);
+  await userEvent.hover(cell('A', MONDAY));
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Výměna s B');
+  // A scroll of the grid's box does not bubble: the window hears it while it is captured.
+  fireEvent(kind === 'scroll' ? cell('A', MONDAY) : window, new Event(kind));
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  // Pointing at the cell again shows it again.
+  await userEvent.unhover(cell('A', MONDAY));
+  await userEvent.hover(cell('A', MONDAY));
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Výměna s B');
 });

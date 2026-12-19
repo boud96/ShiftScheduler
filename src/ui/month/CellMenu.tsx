@@ -235,6 +235,7 @@ export function CellMenu(props: CellMenuProps) {
             onPick={(homeOffice) => choose({ type: 'homeOffice', homeOffice })}
             onRemove={() => choose({ type: 'homeOffice', homeOffice: null })}
             onLeave={leave}
+            onResize={place}
           />
         )}
         {form === 'note' && (

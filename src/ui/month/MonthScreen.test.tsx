@@ -1197,6 +1197,17 @@ describe('where the menu sits', () => {
     expect(screen.getByRole('dialog').style.left).toBe('200px');
   });
 
+  it('puts the home-office form beside the cell again, being smaller than the list', async () => {
+    layoutOfForm(700);
+    const data = plan(1);
+    put(data, MONDAY, 'A', 'R1'); // HO needs a shift
+    renderMonth(data);
+    await userEvent.click(cell('A', MONDAY));
+    expect(menuStyle().top).toBe('396px'); // 700 - 4 - 300
+    await userEvent.click(item('Home office…'));
+    expect(screen.getByRole('dialog').style.top).toBe('596px'); // 700 - 4 - 100, not 396 again
+  });
+
   it('puts the form beside the cell again when its message makes it taller', async () => {
     layoutOfForm(600); // 634 + 100 fits in the window, and 634 + 140 does not
     renderMonth(plan(1));
