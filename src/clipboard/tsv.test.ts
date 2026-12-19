@@ -1021,7 +1021,8 @@ describe("applyPaste, doctor's notes", () => {
     expect(out.doctor[jan(5)][ids[0]]).toStrictEqual(MORNING);
     expect(out.doctor[jan(6)][ids[0]]).toStrictEqual({ from: 510, to: 720 });
   });
-  it.each(['x', 'DOV', 'MD', 'OP', 'NEM', 'L'] as const)(
+  // Not L: a whole day at the doctor's and a part of a shift are kept apart (see below).
+  it.each(['x', 'DOV', 'MD', 'OP', 'NEM'] as const)(
     'keeps %s on the day when it adds the note',
     (code) => {
       const { d, ids } = team();
@@ -1221,5 +1222,70 @@ describe('the code L and the layers of a cell', () => {
     expect(out.doctor[jan(2)][target]).toStrictEqual(MORNING);
     expect(out.cells[jan(3)][target]).toStrictEqual({ code: 'O', note: 'm' });
     expect(personRowTsv(out, '2027-01', target)).toBe(row);
+  });
+});
+
+// --- A whole day at the doctor's and a part of a shift: one or the other -----------------------
+
+// The form of Lékař keeps the two apart: saving a whole day removes the part note of the day, and
+// saving a part clears the code L. A paste does the same.
+describe('a paste keeps a whole-day L and a part note apart', () => {
+  const other: DoctorNote = { from: 60, to: 120 };
+
+  it('drops the part note of the day where it pastes an L, and keeps every other note', () => {
+    const { d, ids } = team();
+    const [a, b] = ids;
+    d.doctor[jan(5)] = { [a]: MORNING, [b]: other };
+    d.doctor[jan(6)] = { [a]: MORNING };
+    d.cells[jan(6)] = { [a]: { code: 'R1' } };
+    const before = structuredClone(d);
+    const out = applyPaste(d, planJan(d, a, jan(5), 'L	R2'));
+    expect(out.cells[jan(5)][a]).toStrictEqual({ code: 'L' });
+    expect(out.cells[jan(6)][a]).toStrictEqual({ code: 'R2' });
+    expect(out.doctor).toStrictEqual({ [jan(5)]: { [b]: other }, [jan(6)]: { [a]: MORNING } });
+    expect(d).toEqual(before);
+  });
+
+  it('leaves no day without notes behind when it drops the last one', () => {
+    const { d, ids } = team();
+    d.doctor[jan(5)] = { [ids[0]]: MORNING };
+    const out = applyPaste(d, planJan(d, ids[0], jan(5), 'L'));
+    expect(out.doctor).toStrictEqual({});
+  });
+
+  it('clears the code L where it pastes a note, and keeps what else the cell holds', () => {
+    const { d, ids } = team();
+    const [a, b] = ids;
+    d.cells[jan(5)] = { [a]: { code: 'L', hours: 4, note: 'n' } };
+    d.cells[jan(6)] = { [a]: { code: 'L' }, [b]: { code: 'R1' } };
+    d.cells[jan(7)] = { [a]: { code: 'L' } };
+    d.cells[jan(8)] = { [a]: { code: 'NEM' } };
+    const before = structuredClone(d);
+    const out = applyPaste(d, planJan(d, a, jan(5), 'L 8-12\tL 8-12\tL 8:30-12\tL 8-12'));
+    expect(out.cells[jan(5)][a]).toStrictEqual({ note: 'n' });
+    expect(out.cells[jan(6)]).toStrictEqual({ [b]: { code: 'R1' } });
+    expect(out.cells[jan(7)]).toBeUndefined(); // the L was the cell, and the day held no other
+    expect(out.cells[jan(8)][a]).toStrictEqual({ code: 'NEM' }); // only an L gives way
+    expect(out.doctor).toStrictEqual({
+      [jan(5)]: { [a]: MORNING },
+      [jan(6)]: { [a]: MORNING },
+      [jan(7)]: { [a]: { from: 510, to: 720 } },
+      [jan(8)]: { [a]: MORNING },
+    });
+    expect(d).toEqual(before);
+  });
+
+  it('gives a file that opens as it was saved', () => {
+    const { d, ids } = team();
+    const [a, b] = ids;
+    d.doctor[jan(5)] = { [a]: MORNING };
+    d.cells[jan(6)] = { [b]: { code: 'L', hours: 4 } };
+    const out = applyPaste(d, planJan(d, a, jan(5), 'L\nR1\tL 8-12'));
+    expect(out.cells[jan(5)][a]).toStrictEqual({ code: 'L' });
+    expect(out.cells[jan(6)]).toBeUndefined();
+    expect(out.doctor).toStrictEqual({ [jan(6)]: { [b]: MORNING } });
+    const reopened = parseSaveFile(serialize(out));
+    expect(reopened.cells).toEqual(out.cells);
+    expect(reopened.doctor).toEqual(out.doctor);
   });
 });

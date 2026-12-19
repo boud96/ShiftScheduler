@@ -251,28 +251,51 @@ export function planPaste(
 }
 
 /**
+ * What a record kept by day and person holds, with the entry of `personId` on `date` replaced by
+ * `value`, or removed for undefined. A day left with nobody is removed too. The record is a copy
+ * that may be changed; the days in it are shared, and stay as they are.
+ */
+function putEntry<T>(
+  record: Record<ISODate, Record<PersonId, T>>,
+  date: ISODate,
+  personId: PersonId,
+  value: T | undefined,
+): void {
+  const { [personId]: _was, ...rest } = record[date] ?? {};
+  if (value !== undefined) record[date] = { ...rest, [personId]: value };
+  else if (Object.keys(rest).length > 0) record[date] = rest;
+  else delete record[date];
+}
+
+/**
  * Stores the cells and the doctor's notes of a plan in a copy of `data`. A code goes on its cell
  * through `withCode`, as a code picked in the grid does: the note of the cell stays, and so do a P
  * and HO that still fit the code, and a pasted `L` takes the default hours. A doctor's note goes
  * beside the cell of its day and leaves the cell as it is, and a cell that is stored leaves the
- * doctor's notes of its day. Only `writes` and `doctorWrites` are read, so a plan built by hand
- * needs no `ignored` or `namesColumn`, and one with no notes needs no `doctorWrites`. The plan is
- * taken as it is: `planPaste` makes notes only for people of `data` and only for stretches of one
- * day, as the save file asks.
+ * doctor's notes of its day, with one exception: a whole day at the doctor's and a part of a shift
+ * are kept apart, as the form of Lékař keeps them. A pasted `L` removes the doctor's note of its
+ * day, and a pasted note clears the code `L` of its day and leaves what else the cell holds. The
+ * notes are stored after the codes. Only `writes` and `doctorWrites` are read, so a plan built by
+ * hand needs no `ignored` or `namesColumn`, and one with no notes needs no `doctorWrites`. The
+ * plan is taken as it is: `planPaste` makes notes only for people of `data` and only for stretches
+ * of one day, as the save file asks.
  */
 export function applyPaste(
   data: AppData,
   plan: Pick<PastePlan, 'writes'> & Partial<PastePlan>,
 ): AppData {
   const cells = { ...data.cells };
+  const doctor = { ...data.doctor };
   for (const { personId, date, code } of plan.writes) {
     // A cell given a code is never left with nothing.
     const cell = withCode(cells[date]?.[personId], code, data.settings) as StoredCell;
     cells[date] = { ...cells[date], [personId]: cell };
+    if (code === 'L') putEntry(doctor, date, personId, undefined);
   }
-  const doctor = { ...data.doctor };
   for (const { personId, date, note } of plan.doctorWrites ?? []) {
     doctor[date] = { ...doctor[date], [personId]: note };
+    const cell = cells[date]?.[personId];
+    if (cell?.code === 'L') putEntry(cells, date, personId, withCode(cell, null, data.settings));
   }
   return { ...data, cells, doctor };
 }
