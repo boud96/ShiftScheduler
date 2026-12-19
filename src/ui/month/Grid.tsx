@@ -427,6 +427,7 @@ export function Grid(props: GridProps) {
                   <DayMenu
                     anchor={dayAnchor}
                     label={shortDate(day.date)}
+                    current={settings.dayTypeOverrides[day.date] ?? 'calendar'}
                     onChoose={(choice) => onDayType(day.date, choice)}
                     onClose={closeDayMenu}
                   />

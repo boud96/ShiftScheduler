@@ -3,7 +3,8 @@ import type { Page } from '@playwright/test';
 import { fileUrl, goToMonth } from './support';
 
 // A day's header switches the day's type: by mouse, and by keyboard. The mark and the title tell a
-// switched day, and the menu sits beside the header, in the window.
+// switched day, the menu's radios which type it has, and the menu sits beside the header, in the
+// window.
 
 async function open(page: Page) {
   await page.goto(fileUrl);
@@ -26,13 +27,15 @@ test('a click on a Saturday switches it to a weekday, and the calendar takes it 
   const header = await head.boundingBox();
   const at = await page.getByRole('menu', { name: '9. 1.' }).boundingBox();
   expect(at!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
-  await page.getByRole('menuitem', { name: 'Všední den' }).click();
+  await expect(page.getByRole('menuitemradio', { checked: true })).toHaveText('Podle kalendáře');
+  await page.getByRole('menuitemradio', { name: 'Všední den' }).click();
   await expect(head).toHaveAttribute('title', '9. 1. · typ dne změněn');
   await expect(head.getByRole('img', { name: 'typ dne změněn' })).toBeVisible();
   await expect(column).toHaveCount(0);
 
   await head.click();
-  await page.getByRole('menuitem', { name: 'Podle kalendáře' }).click();
+  await expect(page.getByRole('menuitemradio', { checked: true })).toHaveText('Všední den');
+  await page.getByRole('menuitemradio', { name: 'Podle kalendáře' }).click();
   await expect(head).toHaveAttribute('title', '9. 1.');
   await expect(head.getByRole('img')).toHaveCount(0);
   await expect(column).toHaveCount(1);
@@ -46,7 +49,7 @@ test('the keyboard opens the menu, moves in it, picks, and gives the focus back'
   await head.focus();
   await page.keyboard.press('Enter');
   await expect(
-    page.getByRole('menuitem', { name: 'Všední den' }),
+    page.getByRole('menuitemradio', { name: 'Všední den' }),
   ).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);

@@ -11,9 +11,18 @@ export interface PopupItem {
   label: string;
   /** Set as `data-code` of the item, for the styles and the tests that look for a code. */
   code?: string;
+  /**
+   * Whether the item is the current one of a choice, such as the type of a day. An item that has
+   * it is a radio of the menu (`menuitemradio`), which a screen reader says is checked or not; one
+   * without it is a plain item.
+   */
+  checked?: boolean;
   /** What the item does. The menu stays open: an item that is to close it calls `onClose`. */
   onPick(): void;
 }
+
+/** The items of the list, plain ones and radios, for the focus and the keys. */
+const ITEMS = '[role="menuitem"], [role="menuitemradio"]';
 
 /** The space between the anchor and its menu, and the space kept free at the edge of the window. */
 const GAP = 4;
@@ -112,7 +121,7 @@ export function PopupMenu({
 
   useEffect(() => {
     box.current
-      ?.querySelector<HTMLElement>('[role="menuitem"]')
+      ?.querySelector<HTMLElement>(ITEMS)
       ?.focus({ preventScroll: true });
   }, []);
 
@@ -200,7 +209,7 @@ export function PopupMenu({
       return;
     }
     const buttons = Array.from(
-      box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+      box.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [],
     );
     const at = buttons.indexOf(document.activeElement as HTMLElement);
     const to = itemAfter(e.key, at, buttons.length);
@@ -228,7 +237,8 @@ export function PopupMenu({
           <button
             key={`${i}-${entry.label}`}
             type="button"
-            role="menuitem"
+            role={entry.checked === undefined ? 'menuitem' : 'menuitemradio'}
+            aria-checked={entry.checked}
             tabIndex={-1}
             data-code={entry.code}
             onClick={entry.onPick}

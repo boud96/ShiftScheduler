@@ -779,7 +779,8 @@ h1 {
   cursor: pointer;
 }
 
-.month-menu [role='menuitem'] {
+.month-menu [role='menuitem'],
+.month-menu [role='menuitemradio'] {
   padding: 4px 10px;
   font: inherit;
   font-weight: 600;
@@ -792,7 +793,8 @@ h1 {
 }
 
 .month-cell:hover,
-.month-menu [role='menuitem']:hover {
+.month-menu [role='menuitem']:hover,
+.month-menu [role='menuitemradio']:hover {
   filter: var(--hover-filter);
 }
 
@@ -802,7 +804,8 @@ h1 {
   outline-offset: -2px;
 }
 
-.month-menu [role='menuitem']:focus-visible {
+.month-menu [role='menuitem']:focus-visible,
+.month-menu [role='menuitemradio']:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
