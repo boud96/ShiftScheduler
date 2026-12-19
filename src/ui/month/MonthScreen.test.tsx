@@ -158,17 +158,12 @@ describe('the month', () => {
     expect(screen.getByTestId('cell-A-2027-01-25')).toHaveClass('tail'); // the tail of February
   });
 
-  it('says what the month is: requests only, a draft, or closed', async () => {
-    const data = plan(2);
+  it('shows no status of the month, whatever the file says of it', () => {
+    const data = plan(1);
     data.months['2027-01'] = { status: 'draft' };
     data.months['2027-02'] = { status: 'closed' };
     renderMonth(data);
-    const badges = () => ['Žádosti', 'Návrh', 'Uzavřeno'].filter((b) => screen.queryByText(b));
-    expect(badges()).toEqual(['Návrh']);
-    await next();
-    expect(badges()).toEqual(['Uzavřeno']);
-    await next();
-    expect(badges()).toEqual(['Žádosti']); // March has no data of its own
+    for (const badge of ['Žádosti', 'Návrh', 'Uzavřeno']) expect(screen.queryByText(badge)).toBeNull();
   });
 
   it('tells the FPD, the working days and the days with 12-hour shifts', async () => {
@@ -1372,10 +1367,7 @@ describe('the totals of a person', () => {
 
   it('show overtime without a sign, and zero when the hours are the FPD', () => {
     const data = plan(2);
-    data.months['2027-01'] = {
-      status: 'draft',
-      hoursAdjust: { A: -150, B: -150 },
-    }; // FPD 7,5 h
+    data.months['2027-01'] = { status: 'draft', hoursAdjust: { A: -150, B: -150 } }; // FPD 7,5 h
     put(data, MONDAY, 'A', 'R1');
     put(data, '2027-01-05', 'A', 'R2');
     put(data, MONDAY, 'B', 'R1');

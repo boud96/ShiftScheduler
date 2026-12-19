@@ -46,7 +46,6 @@ interface MonthView {
   checks: Check[];
   /** The line under the heading: FPD, working days, days with 12-hour shifts. */
   info: string;
-  status: keyof typeof MONTH_SCREEN.status;
 }
 
 function buildView(data: AppData, month: MonthKey): MonthView {
@@ -69,7 +68,6 @@ function buildView(data: AppData, month: MonthKey): MonthView {
     checks: checksOf(evaluation.findings, grid.ctx, names),
     info: MONTH_SCREEN.info(fpd, weekdayCount(month), twelveDays.length),
     // A month with nothing of its own stored is one that holds requests and nothing more.
-    status: data.months[month]?.status ?? 'requests',
   };
 }
 
@@ -231,9 +229,6 @@ export function MonthScreen({ initialMonth }: MonthScreenProps) {
             ▶
           </button>
         </div>
-        <span className="month-status" data-state={view.status}>
-          {MONTH_SCREEN.status[view.status]}
-        </span>
         <p className="month-info">{view.info}</p>
         <div className="month-actions">
           <button

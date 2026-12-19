@@ -169,7 +169,7 @@ test.describe('with the system set to dark', () => {
     await check('the question before another file');
     await page.getByRole('button', { name: 'Zrušit' }).click();
 
-    // What the walk above does not bring about: a saved file and a closed month, a failed open or
+    // What the walk above does not bring about: a saved file, a failed open or
     // save, the note after a copy that worked, a pointer over a primary button.
     for (const [text, background] of [
       ['--ok-text', '--ok-bg'],

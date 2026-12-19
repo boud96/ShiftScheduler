@@ -107,7 +107,6 @@ export const MONTH_SCREEN = {
   previous: 'Předchozí měsíc',
   next: 'Další měsíc',
   /** What the month is: `requests` while it holds nothing but requests, then a draft or closed. */
-  status: { requests: 'Žádosti', draft: 'Návrh', closed: 'Uzavřeno' },
   /** `fpd` is the month's hours, formatted; the days are those of the month as a whole. */
   info: (fpd: string, workdays: number, twelveDays: number): string =>
     `FPD ${fpd} h · ${workdays} pracovních dní · ${twelveDays} dnů s 12h směnami`,

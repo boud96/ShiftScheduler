@@ -554,27 +554,6 @@ h1 {
   text-align: center;
 }
 
-.month-status {
-  padding: 2px 12px;
-  font-size: 0.85rem;
-  border-radius: 999px;
-}
-
-.month-status[data-state='requests'] {
-  color: var(--muted);
-  background: var(--grid-line);
-}
-
-.month-status[data-state='draft'] {
-  color: var(--warn-text);
-  background: var(--warn-bg);
-}
-
-.month-status[data-state='closed'] {
-  color: var(--ok-text);
-  background: var(--ok-bg);
-}
-
 .month-info {
   margin: 0;
   color: var(--muted);
