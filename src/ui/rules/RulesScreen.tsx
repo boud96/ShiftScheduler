@@ -84,13 +84,6 @@ export function RulesScreen() {
           value={settings.twelveTarget}
           onChange={(twelveTarget) => update({ twelveTarget })}
         />
-        <NumberField
-          label={RULES_SCREEN.timeBudget}
-          min={3}
-          max={120}
-          value={settings.generatorTimeBudgetSec}
-          onChange={(generatorTimeBudgetSec) => update({ generatorTimeBudgetSec })}
-        />
       </Section>
 
       <Section title={RULES_SCREEN.wishes}>

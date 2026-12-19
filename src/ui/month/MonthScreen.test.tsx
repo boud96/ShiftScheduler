@@ -119,6 +119,15 @@ async function choose(person: PersonId, date: ISODate, name: string) {
 
 // --- The brief's tests -----------------------------------------------------------------------
 
+describe('the generator', () => {
+  it('offers no way to generate a month', () => {
+    renderMonth(plan());
+    expect(screen.queryByRole('button', { name: 'Vygenerovat' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zastavit' })).toBeNull();
+    expect(screen.queryByText(/Generuji|Hotovo/)).toBeNull();
+  });
+});
+
 describe('the brief', () => {
   it('edits a cell and reacts with checks and totals', async () => {
     renderMonth();

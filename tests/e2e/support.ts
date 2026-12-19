@@ -89,13 +89,3 @@ export async function goToMonth(page: Page, target: string): Promise<void> {
     shown = (await heading.textContent()) ?? '';
   }
 }
-
-/** Gives a run of the generator `seconds` on the Rules screen, and checks that it was stored. */
-export async function setTimeBudget(page: Page, seconds: number): Promise<void> {
-  const rules = await showScreen(page, 'Pravidla');
-  const budget = rules.getByLabel('Čas na generování (s)');
-  await budget.fill(String(seconds));
-  // A box that is left shows the number that is stored: it shows this one only if it was stored.
-  await budget.blur();
-  await expect(budget).toHaveValue(String(seconds));
-}

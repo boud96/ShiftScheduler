@@ -169,22 +169,6 @@ export const MONTH_SCREEN = {
   },
   checks: 'Kontrola',
   summary: (musts: number, wishes: number): string => `Musí: ${musts} · Přání: ${wishes}`,
-  /** The generator's controls in the head: the button, the time spent, and how a run ended. */
-  generate: {
-    start: 'Vygenerovat',
-    stop: 'Zastavit',
-    /** `percent` is the share of the run's time that has gone, 0 to 100. */
-    running: (percent: number): string => `Generuji… ${percent} %`,
-    /**
-     * `musts` is the number of broken musts that Kontrola lists for the month now, the number of
-     * `Musí: N`. It is not the search's count of must units: that is the draft as the run found
-     * it, and it counts units, not findings. Edits made during the run, or after it, change this
-     * one.
-     */
-    done: (musts: number): string => `Hotovo. Porušená pravidla: ${musts}`,
-    /** What went wrong is not for this line: the error is written to the console. */
-    failed: 'Generování se nepodařilo.',
-  },
   /** The dialog that takes cells pasted from Excel, and the button in the head that opens it. */
   paste: {
     open: 'Vložit z Excelu',
@@ -221,7 +205,6 @@ export const RULES_SCREEN = {
   maxTwelve: 'Max. 12h směn za měsíc',
   minWeekendShifts: 'Min. víkendových směn za měsíc',
   twelveTarget: 'Cíl 12h směn za měsíc',
-  timeBudget: 'Čas na generování (s)',
 };
 
 /**

@@ -6,16 +6,12 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
-import { Code } from '../../domain/codes';
-import type { CodeInt } from '../../domain/codes';
 import { newAppData } from '../../domain/defaults';
 import type { AppData, CodeName, ISODate, MonthKey, PersonId } from '../../domain/types';
-import type { SearchResult } from '../../generator/search';
 import { memoryStorage } from '../../storage/adapter';
 import { scenario } from '../../test/scenarios';
 import { syntheticTeam } from '../../test/team';
 import { inProcessRunner } from '../../worker/runner';
-import type { GeneratorInput, GeneratorRunner } from '../../worker/runner';
 import { App } from '../App';
 import { AppProvider, useApp } from '../store';
 import { MonthScreen } from './MonthScreen';
@@ -57,16 +53,15 @@ function put(data: AppData, date: ISODate, person: PersonId, code: CodeName, pin
 
 interface RenderOptions {
   month?: MonthKey;
-  runner?: GeneratorRunner;
   strict?: boolean;
 }
 
 function renderMonth(
   data: AppData = plan(),
-  { month = '2027-01', runner = inProcessRunner, strict = false }: RenderOptions = {},
+  { month = '2027-01', strict = false }: RenderOptions = {},
 ) {
   const tree = (
-    <AppProvider storage={memoryStorage(data)} runner={runner}>
+    <AppProvider storage={memoryStorage(data)} runner={inProcessRunner}>
       <MonthScreen initialMonth={month} />
       <Probe />
     </AppProvider>
@@ -173,10 +168,8 @@ describe('Vložit z Excelu', () => {
     renderMonth();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(opener()).toBeEnabled();
-    // It sits with the generator's button, in the head, and not among the cells of the grid.
-    expect(opener().closest('.month-head')).toContainElement(
-      screen.getByRole('button', { name: 'Vygenerovat' }),
-    );
+    // It sits in the head, and not among the cells of the grid.
+    expect(opener().closest('.month-head')).not.toBeNull();
     expect(opener().closest('table')).toBeNull();
   });
 
@@ -736,67 +729,6 @@ describe("doctor's notes", () => {
     expect(noted('2027-01-01', 'B')).toStrictEqual({ from: 480, to: 720 });
     expect(stored('2027-01-02', 'B')).toStrictEqual({ code: 'N', pinned: true });
     expect(noted('2027-01-04', 'B')).toStrictEqual({ from: 510, to: 720 });
-  });
-});
-
-// --- While a run goes on ---------------------------------------------------------------------
-
-/** The cells a test says a run found, as codes. */
-type Found = Array<[PersonId, ISODate, CodeInt]>;
-
-/**
- * A runner whose run ends when the test says so, with the rows it was given and the cells that the
- * test names set to other codes.
- */
-function heldRunner() {
-  let input!: GeneratorInput;
-  let end!: (result: SearchResult) => void;
-  const runner: GeneratorRunner = (given) => {
-    input = given;
-    const result = new Promise<SearchResult>((resolve) => {
-      end = resolve;
-    });
-    return { result, stop: () => undefined };
-  };
-  const finish = (found: Found) => {
-    const rows = input.rows.map((row) => row.slice());
-    for (const [person, date, code] of found) {
-      const p = input.ctx.people.findIndex((who) => who.id === person);
-      rows[p][input.ctx.days.findIndex((day) => day.date === date)] = code;
-    }
-    end({ rows, score: 0, mustUnits: 0, iterations: 0 });
-  };
-  return { runner, finish };
-}
-
-describe('while a run of the generator goes on', () => {
-  it('can be used, and the run does not take the pasted cells back', async () => {
-    const { runner, finish } = heldRunner();
-    renderMonth(plan(), { runner });
-    await userEvent.click(screen.getByRole('button', { name: 'Vygenerovat' }));
-    expect(screen.getByRole('button', { name: 'Zastavit' })).toBeInTheDocument();
-    expect(opener()).toBeEnabled();
-
-    await userEvent.click(cell('C', '2027-01-05'));
-    await open();
-    await paste('R1\tx\tDOV');
-    await userEvent.click(apply());
-    expect(stored('2027-01-05', 'C')).toStrictEqual({ code: 'R1', pinned: true });
-
-    // The run found other codes for those three days, and one for a day that nobody touched.
-    await act(async () =>
-      finish([
-        ['C', '2027-01-05', Code.O],
-        ['C', '2027-01-06', Code.R2],
-        ['C', '2027-01-07', Code.O20],
-        ['C', '2027-01-08', Code.N],
-      ]),
-    );
-    expect(await screen.findByText(/^Hotovo/)).toBeInTheDocument();
-    expect(stored('2027-01-05', 'C')).toStrictEqual({ code: 'R1', pinned: true });
-    expect(stored('2027-01-06', 'C')).toStrictEqual({ code: 'x' });
-    expect(stored('2027-01-07', 'C')).toStrictEqual({ code: 'DOV' });
-    expect(stored('2027-01-08', 'C')).toStrictEqual({ code: 'N' });
   });
 });
 

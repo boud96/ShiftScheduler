@@ -20,8 +20,6 @@ import { Grid } from './Grid';
 import type { CellRef } from './Grid';
 import { PasteDialog } from './PasteDialog';
 import type { PasteStart } from './PasteDialog';
-import { useGenerator } from './useGenerator';
-import type { GeneratorControls, GeneratorOutcome } from './useGenerator';
 
 /** The month after the one that today is in, by the local date: the one that is still to plan. */
 function defaultMonth(): MonthKey {
@@ -63,63 +61,6 @@ function buildView(data: AppData, month: MonthKey): MonthView {
     // A month with nothing of its own stored is one that holds requests and nothing more.
     status: data.months[month]?.status ?? 'requests',
   };
-}
-
-interface GenerateControlsProps {
-  generator: GeneratorControls;
-  /** The month that is shown. */
-  month: MonthKey;
-  /** Whether the month has anybody to plan: with nobody there is nothing to generate. */
-  hasPeople: boolean;
-  /** The broken musts that Kontrola lists for the month now: what a finished run says it left. */
-  musts: number;
-}
-
-/** The line that tells how a run ended: empty while there is nothing to tell. */
-function outcomeLine(outcome: GeneratorOutcome | null, musts: number): string {
-  const { generate } = MONTH_SCREEN;
-  if (outcome === null) return '';
-  return outcome.kind === 'done' ? generate.done(musts) : generate.failed;
-}
-
-/**
- * The button that starts the generator and what goes with a run: the time spent and the button
- * that stops it, then how it ended. The run is the screen's, whichever month is shown, but how it
- * ended is told only with the month it was for. A finished run says how many musts Kontrola of
- * the month lists now, not what the search counted when it ended: the same number as `Musí: N`,
- * whatever has been edited since the run began.
- */
-function GenerateControls({ generator, month, hasPeople, musts }: GenerateControlsProps) {
-  const { generate } = MONTH_SCREEN;
-  const told = generator.outcome?.month === month ? generator.outcome : null;
-  return (
-    <div className="month-generate">
-      <button
-        type="button"
-        className="button button-primary"
-        disabled={generator.running || !hasPeople}
-        onClick={() => generator.start(month)}
-      >
-        {generate.start}
-      </button>
-      {generator.running && (
-        <>
-          <span className="month-generate-progress">{generate.running(generator.percent)}</span>
-          <button type="button" className="button" onClick={generator.stop}>
-            {generate.stop}
-          </button>
-        </>
-      )}
-      {/* A live region, so that how a run ended is read out; the progress is left out of it. */}
-      <span
-        className="month-generate-outcome"
-        role="status"
-        data-failed={told?.kind === 'failed' || undefined}
-      >
-        {outcomeLine(told, musts)}
-      </span>
-    </div>
-  );
 }
 
 /** What a pick from the menu stores. A shift is pinned: a manual edit means "keep this". */
@@ -167,7 +108,6 @@ interface MonthScreenProps {
  */
 export function MonthScreen({ initialMonth }: MonthScreenProps) {
   const { data, dispatch } = useApp();
-  const generator = useGenerator();
   const [month, setMonth] = useState<MonthKey>(() => initialMonth ?? defaultMonth());
   /**
    * The cell that was clicked last, and whether its menu is open. The cell stays selected when the
@@ -280,12 +220,6 @@ export function MonthScreen({ initialMonth }: MonthScreenProps) {
           >
             {MONTH_SCREEN.paste.open}
           </button>
-          <GenerateControls
-            generator={generator}
-            month={month}
-            hasPeople={view.grid.rows.length > 0}
-            musts={countMusts(view.checks)}
-          />
         </div>
       </div>
       <Grid
