@@ -16,7 +16,6 @@ import { MONTH_SCREEN } from '../text';
 export type MenuChoice =
   | { type: 'code'; code: CodeInt }
   | { type: 'clear' }
-  | { type: 'pin' }
   /** The doctor's note of the cell: a new one, or null to delete the one it has. */
   | { type: 'doctor'; note: DoctorNote | null };
 
@@ -74,8 +73,6 @@ interface CellMenuProps {
   label: string;
   /** Which shifts the day takes: the weekday ones, or R12 and N12. */
   dayType: 'weekday' | 'twelve';
-  /** Which item to put last: none for a cell that holds no shift. */
-  pin: 'pin' | 'unpin' | null;
   /** The doctor's note of the cell, if it has one: it fills the form, and can be removed there. */
   doctor: DoctorNote | null;
   onChoose(choice: MenuChoice): void;
@@ -84,8 +81,7 @@ interface CellMenuProps {
 }
 
 /**
- * The menu of a cell: the codes that its day takes, the absences and x, `Lékař…`, `Vymazat`, and
- * `Připnout` or `Odepnout` for a shift. `Lékař…` swaps the list for the form of the doctor's note
+ * The menu of a cell: the codes that its day takes, the absences and x, `Lékař…`, and `Vymazat`. `Lékař…` swaps the list for the form of the doctor's note
  * (two times, `Uložit lékaře`, and `Odebrat lékaře` for a cell that has a note). It sits next to
  * the cell, in the window, so that the scrolling box of the grid does not cut it off, and it
  * closes where the page would rather not have it: on Escape and Tab, on a click outside it, and
@@ -94,7 +90,7 @@ interface CellMenuProps {
  * store anything: it says what was chosen.
  */
 export function CellMenu(props: CellMenuProps) {
-  const { anchor, label, dayType, pin, doctor, onChoose, onClose } = props;
+  const { anchor, label, dayType, doctor, onChoose, onClose } = props;
   const box = useRef<HTMLDivElement>(null);
   /** Where the cell was when the menu was put beside it. */
   const placedAt = useRef<{ top: number; left: number } | null>(null);
@@ -264,16 +260,6 @@ export function CellMenu(props: CellMenuProps) {
       >
         {MONTH_SCREEN.menu.clear}
       </button>
-      {pin !== null && (
-        <button
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          onClick={() => choose({ type: 'pin' })}
-        >
-          {pin === 'pin' ? MONTH_SCREEN.menu.pin : MONTH_SCREEN.menu.unpin}
-        </button>
-      )}
     </div>
   );
 }

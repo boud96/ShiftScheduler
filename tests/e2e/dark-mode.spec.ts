@@ -81,8 +81,7 @@ test.describe('with the system set to dark', () => {
     await put('p2', '2026-12-31', 'O');
 
     // January: Monday the 4th covered by five people, every other code nearby, a doctor's note,
-    // and someone who joins the team on the 11th, so that the days before are greyed. A shift
-    // entered by hand is pinned, so the 📌 is there too.
+    // and someone who joins the team on the 11th, so that the days before are greyed.
     await goToMonth(page, 'Leden 2027');
     for (const [person, code] of [['p1', 'R1'], ['p2', 'R2'], ['p3', 'O20'], ['p4', 'O'], ['p5', 'N']]) {
       await put(person, '2027-01-04', code);

@@ -9,19 +9,15 @@ import type { PersonStats, Sink } from './types';
 
 /**
  * Counts the month days of `row`, the cells of person `p`, into `stats`. The previous month's tail
- * is not counted. A shift on a day outside the person's time in the team counts like any other. A
- * 12-hour shift on a day that `EnginePerson.claimed` marks is counted in `claimedTwelve` as well as
- * in `twelve`. A shift of any code on a Saturday or a Sunday counts in `weekend`, whatever the
+ * is not counted. A shift on a day outside the person's time in the team counts like any other. A shift of any code on a Saturday or a Sunday counts in `weekend`, whatever the
  * type of the day.
  */
 function countMonth(ctx: MonthContext, p: number, row: Uint8Array, stats: PersonStats): void {
   const { days, first } = ctx;
   const { shifts, absenceHours } = ctx.settings;
   const { perShift } = stats;
-  const { claimed } = ctx.people[p];
   let hours = 0;
   let twelve = 0;
-  let claimedTwelve = 0;
   let nights = 0;
   let weekend = 0;
 
@@ -33,7 +29,6 @@ function countMonth(ctx: MonthContext, p: number, row: Uint8Array, stats: Person
       if (days[i].weekday >= 5) weekend++;
       if (isTwelveShift(code)) {
         twelve++;
-        if (claimed[i] === 1) claimedTwelve++;
       } else {
         perShift[code - Code.R1]++;
       }
@@ -44,7 +39,6 @@ function countMonth(ctx: MonthContext, p: number, row: Uint8Array, stats: Person
 
   stats.hours = hours;
   stats.twelve = twelve;
-  stats.claimedTwelve = claimedTwelve;
   stats.nights = nights;
   stats.weekend = weekend;
 }
@@ -63,7 +57,6 @@ export function evaluatePerson(
   const stats: PersonStats = {
     hours: 0,
     twelve: 0,
-    claimedTwelve: 0,
     nights: 0,
     weekend: 0,
     perShift: [0, 0, 0, 0, 0],

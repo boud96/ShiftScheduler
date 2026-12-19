@@ -161,7 +161,7 @@ describe('changing the data', () => {
 
   it('does not count an action that changes nothing as a change', async () => {
     const { autoSave } = await mountWithOpenFile();
-    act(() => app.dispatch({ type: 'togglePin', date: '2027-01-04', personId: 'p1' }));
+    act(() => app.dispatch({ type: 'setCell', date: '2027-01-04', personId: 'p1', cell: null }));
     await advance(5000);
     expect(app.file.dirty).toBe(false);
     expect(autoSave).not.toHaveBeenCalled();
@@ -851,7 +851,7 @@ describe('leaving the page', () => {
 
   it('does not object to an action that changes nothing', async () => {
     mount(memoryStorage(newAppData()));
-    act(() => app.dispatch({ type: 'togglePin', date: '2027-01-04', personId: 'p1' }));
+    act(() => app.dispatch({ type: 'setCell', date: '2027-01-04', personId: 'p1', cell: null }));
     expect(objects()).toBe(false);
   });
 

@@ -247,12 +247,6 @@ export function planPaste(
   return plan;
 }
 
-/** A pasted shift is pinned, so that generating again keeps it; x and absences are fixed anyway. */
-function storedCell(code: CodeName): StoredCell {
-  const c = codeFromName(code);
-  return c !== null && isShift(c) ? { code, pinned: true } : { code };
-}
-
 /**
  * Stores the cells and the doctor's notes of a plan in a copy of `data`, over whatever they held.
  * A note goes beside the cell of its day and leaves the cell as it is, and a cell that is stored
@@ -267,7 +261,7 @@ export function applyPaste(
 ): AppData {
   const cells = { ...data.cells };
   for (const { personId, date, code } of plan.writes) {
-    cells[date] = { ...cells[date], [personId]: storedCell(code) };
+    cells[date] = { ...cells[date], [personId]: { code } };
   }
   const doctor = { ...data.doctor };
   for (const { personId, date, note } of plan.doctorWrites ?? []) {

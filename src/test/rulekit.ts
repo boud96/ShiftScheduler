@@ -21,12 +21,6 @@ export interface PersonPatch {
   prefs?: Partial<Preferences>;
   activeFrom?: ISODate | null;
   activeTo?: ISODate | null;
-  /**
-   * Shifts stored and pinned for the person, by date. A pinned R12 or N12 on a public holiday is a
-   * claimed holiday shift (`EnginePerson.claimed`). They are no cells of the rows: write the same
-   * codes in the strips of `rowsOf`.
-   */
-  pinned?: Record<ISODate, CodeName>;
   /** The code stored for the person on day 1 of the month after the one asked for. */
   nextDay?: CodeName;
   /**
@@ -55,9 +49,6 @@ export function ctxFor(
     person.prefs = { ...person.prefs, ...patch.prefs };
     person.activeFrom = patch.activeFrom ?? null;
     person.activeTo = patch.activeTo ?? null;
-    for (const [date, code] of Object.entries(patch.pinned ?? {})) {
-      (data.cells[date] ??= {})[person.id] = { code, pinned: true };
-    }
     if (patch.nextDay !== undefined) {
       const after = `${addMonths(month, 1)}-01`;
       (data.cells[after] ??= {})[person.id] = { code: patch.nextDay };

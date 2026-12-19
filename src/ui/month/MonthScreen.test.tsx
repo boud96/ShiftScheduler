@@ -77,8 +77,8 @@ function calm(count = 8): AppData {
 }
 
 /** Stores `code` for `person` on `date`. */
-function put(data: AppData, date: ISODate, person: PersonId, code: CodeName, pinned = false) {
-  (data.cells[date] ??= {})[person] = pinned ? { code, pinned } : { code };
+function put(data: AppData, date: ISODate, person: PersonId, code: CodeName) {
+  (data.cells[date] ??= {})[person] = { code };
 }
 
 /** Stores a doctor's note for `person` on `date`, in minutes from midnight. */
@@ -137,7 +137,7 @@ describe('the brief', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'O' }));
     await userEvent.click(screen.getByTestId('cell-C-2027-01-07'));
     await userEvent.click(screen.getByRole('menuitem', { name: 'R1' }));
-    expect(screen.getByTestId('cell-C-2027-01-07')).toHaveTextContent('R1📌');
+    expect(screen.getByTestId('cell-C-2027-01-07')).toHaveTextContent(/^R1$/);
     expect(screen.getByText(/R1 hned po O: jen 8 h odpočinku/)).toBeInTheDocument();
     expect(screen.getByTestId('totals-C')).toHaveTextContent('15 / 157,5');
     expect(screen.getByTestId('coverage-2027-01-04')).toHaveTextContent('chybí R1');
@@ -312,15 +312,15 @@ describe('the grid', () => {
     expect(cell('A', '2027-01-09')).not.toHaveClass('twelve');
   });
 
-  it('shows what is stored: the code, a pin only on a shift, x in lower case', () => {
+  it('shows what is stored: the code, x in lower case', () => {
     const data = plan(2);
-    put(data, MONDAY, 'A', 'R1', true);
+    put(data, MONDAY, 'A', 'R1');
     put(data, MONDAY, 'B', 'R2');
     put(data, '2027-01-05', 'A', 'x');
     put(data, '2027-01-06', 'A', 'DOV');
-    data.cells['2027-01-07'] = { A: { code: 'MD', pinned: true } }; // a pin that means nothing
+    put(data, '2027-01-07', 'A', 'MD');
     renderMonth(data);
-    expect(cell('A', MONDAY)).toHaveTextContent('R1📌');
+    expect(cell('A', MONDAY)).toHaveTextContent(/^R1$/);
     expect(cell('B', MONDAY)).toHaveTextContent(/^R2$/);
     expect(cell('A', '2027-01-05')).toHaveTextContent(/^x$/);
     expect(cell('A', '2027-01-06')).toHaveTextContent(/^DOV$/);
@@ -433,44 +433,36 @@ describe('the cell menu', () => {
     expect(itemNames()[0]).toBe('R1');
   });
 
-  it('offers Připnout on a shift that is not pinned, Odepnout on a pinned one', async () => {
-    const data = plan(1);
-    put(data, MONDAY, 'A', 'R1');
-    put(data, '2027-01-05', 'A', 'R2', true);
-    put(data, '2027-01-06', 'A', 'x');
-    put(data, '2027-01-07', 'A', 'DOV');
-    renderMonth(data);
-
+  it('stores a shift picked from the menu as its code alone, and offers no pin', async () => {
+    renderMonth(plan(1));
+    await choose('A', MONDAY, 'R1');
+    expect(stored(MONDAY, 'A')).toEqual({ code: 'R1' });
+    expect(cell('A', MONDAY)).toHaveTextContent(/^R1$/);
     await userEvent.click(cell('A', MONDAY));
-    expect(itemNames().slice(-2)).toEqual(['Vymazat', 'Připnout']);
-    await userEvent.click(cell('A', '2027-01-05'));
-    expect(itemNames().slice(-2)).toEqual(['Vymazat', 'Odepnout']);
-    for (const date of ['2027-01-06', '2027-01-07', '2027-01-08']) {
-      await userEvent.click(cell('A', date)); // x, an absence, and a cell with nothing in it
-      expect(itemNames().at(-1)).toBe('Vymazat');
-      expect(screen.queryByRole('menuitem', { name: /pnout$/ })).toBeNull();
-    }
+    expect(itemNames()).not.toContain('Připnout');
+    expect(itemNames()).not.toContain('Odepnout');
+    expect(itemNames().at(-1)).toBe('Vymazat');
   });
 
   it.each([['R1'], ['R2'], ['O20'], ['O'], ['N']] as const)(
-    'stores the weekday shift %s pinned, because a manual edit is to be kept',
+    'stores the weekday shift %s as its code alone',
     async (code) => {
       renderMonth(plan(2));
       await choose('A', MONDAY, code);
-      expect(stored(MONDAY, 'A')).toStrictEqual({ code, pinned: true });
-      expect(cell('A', MONDAY)).toHaveTextContent(`${code}📌`);
+      expect(stored(MONDAY, 'A')).toStrictEqual({ code });
+      expect(cell('A', MONDAY)).toHaveTextContent(new RegExp(`^${code}$`));
       expect(stored(MONDAY, 'B')).toBeUndefined(); // nobody else is touched
     },
   );
 
-  it.each([['R12'], ['N12']] as const)('stores the 12-hour shift %s pinned', async (code) => {
+  it.each([['R12'], ['N12']] as const)('stores the 12-hour shift %s as its code alone', async (code) => {
     renderMonth(plan(2));
     await choose('A', '2027-01-09', code);
-    expect(stored('2027-01-09', 'A')).toStrictEqual({ code, pinned: true });
+    expect(stored('2027-01-09', 'A')).toStrictEqual({ code });
   });
 
   it.each([['DOV'], ['MD'], ['OP'], ['NEM'], ['x']] as const)(
-    'stores %s as it is, without a pin',
+    'stores %s as it is',
     async (code) => {
       renderMonth(plan(2));
       await choose('A', MONDAY, code);
@@ -479,9 +471,9 @@ describe('the cell menu', () => {
     },
   );
 
-  it('replaces a pinned shift with an absence that has no pin', async () => {
+  it('replaces a shift with an absence', async () => {
     const data = plan(1);
-    put(data, MONDAY, 'A', 'R1', true);
+    put(data, MONDAY, 'A', 'R1');
     renderMonth(data);
     await choose('A', MONDAY, 'DOV');
     expect(stored(MONDAY, 'A')).toStrictEqual({ code: 'DOV' });
@@ -489,7 +481,7 @@ describe('the cell menu', () => {
 
   it('deletes the cell with Vymazat', async () => {
     const data = plan(2);
-    put(data, MONDAY, 'A', 'R1', true);
+    put(data, MONDAY, 'A', 'R1');
     put(data, MONDAY, 'B', 'R2');
     renderMonth(data);
     await choose('A', MONDAY, 'Vymazat');
@@ -499,28 +491,16 @@ describe('the cell menu', () => {
     expect(cell('A', MONDAY)).toBeEmptyDOMElement();
   });
 
-  it('pins a shift with Připnout and unpins it with Odepnout', async () => {
-    const data = plan(1);
-    put(data, MONDAY, 'A', 'R1');
-    renderMonth(data);
-    await choose('A', MONDAY, 'Připnout');
-    expect(stored(MONDAY, 'A')).toStrictEqual({ code: 'R1', pinned: true });
-    expect(cell('A', MONDAY)).toHaveTextContent('R1📌');
-    await choose('A', MONDAY, 'Odepnout');
-    expect(stored(MONDAY, 'A')).toStrictEqual({ code: 'R1' });
-    expect(cell('A', MONDAY)).toHaveTextContent(/^R1$/);
-  });
-
   it('edits the cells of the tail like any other: December is typed in', async () => {
     renderMonth(plan(2));
     await choose('A', '2026-12-31', 'N'); // a Thursday
-    expect(stored('2026-12-31', 'A')).toStrictEqual({ code: 'N', pinned: true });
-    expect(cell('A', '2026-12-31')).toHaveTextContent('N📌');
+    expect(stored('2026-12-31', 'A')).toStrictEqual({ code: 'N' });
+    expect(cell('A', '2026-12-31')).toHaveTextContent(/^N$/);
 
     await userEvent.click(cell('A', '2026-12-26')); // a holiday on a Saturday
     expect(itemNames().slice(0, 2)).toEqual(['R12', 'N12']);
     await userEvent.click(item('R12'));
-    expect(stored('2026-12-26', 'A')).toStrictEqual({ code: 'R12', pinned: true });
+    expect(stored('2026-12-26', 'A')).toStrictEqual({ code: 'R12' });
 
     await choose('A', '2026-12-31', 'Vymazat');
     expect(stored('2026-12-31', 'A')).toBeUndefined();
@@ -642,7 +622,7 @@ describe('the cell menu', () => {
     expect(item('R1')).toHaveFocus();
 
     await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}'); // O20
-    expect(stored(MONDAY, 'A')).toStrictEqual({ code: 'O20', pinned: true });
+    expect(stored(MONDAY, 'A')).toStrictEqual({ code: 'O20' });
     expect(screen.queryByRole('menu')).toBeNull();
     expect(target).toHaveFocus();
   });
@@ -736,25 +716,24 @@ describe("the doctor's note", () => {
 
   it('a note and a shift share a cell', () => {
     const data = plan(2);
-    put(data, MONDAY, 'A', 'R1', true);
+    put(data, MONDAY, 'A', 'R1');
     putNote(data, MONDAY, 'A', 480, 720);
     renderMonth(data);
     expect(cell('A', MONDAY)).toHaveTextContent('R1');
-    expect(cell('A', MONDAY)).toHaveTextContent('📌');
     expect(within(cell('A', MONDAY)).getByText('L')).toBeInTheDocument();
     expect(cell('A', MONDAY)).toHaveAttribute('data-code', 'R1'); // painted as the shift
     expect(cell('A', MONDAY).title).toContain('lékař 8:00–12:00');
     expect(cell('B', MONDAY)).toBeEmptyDOMElement();
   });
 
-  it('keeps the shift and its pin when a note is stored beside it', async () => {
+  it('keeps the shift when a note is stored beside it', async () => {
     const data = plan(2);
-    put(data, MONDAY, 'A', 'R1', true);
+    put(data, MONDAY, 'A', 'R1');
     renderMonth(data);
     await openForm('A', MONDAY);
     await typeTimes('13:30', '15:00');
     await userEvent.click(button('Uložit lékaře'));
-    expect(stored(MONDAY, 'A')).toStrictEqual({ code: 'R1', pinned: true });
+    expect(stored(MONDAY, 'A')).toStrictEqual({ code: 'R1' });
     expect(storedNote(MONDAY, 'A')).toStrictEqual({ from: 810, to: 900 });
     expect(cell('A', MONDAY)).toHaveTextContent('R1');
     expect(cell('A', MONDAY)).toHaveTextContent('L');
@@ -830,7 +809,7 @@ describe("the doctor's note", () => {
 
   it('leaves the note when the cell is cleared with Vymazat', async () => {
     const data = plan(2);
-    put(data, MONDAY, 'A', 'R1', true);
+    put(data, MONDAY, 'A', 'R1');
     putNote(data, MONDAY, 'A', 480, 720);
     renderMonth(data);
     await choose('A', MONDAY, 'Vymazat');
@@ -1469,53 +1448,15 @@ describe('the totals of a person', () => {
     });
   });
 
-  describe('show the 12h figure as the counted shifts plus the claimed holiday shifts', () => {
-    /** The 12h figure of person `id`, found by its title. */
-    const figure = (id: PersonId, title = '12h') =>
-      within(screen.getByTestId(`totals-${id}`)).getByTitle(title);
-    const CLAIMED = (n: number) => `12h (z toho navíc zamluvené svátky: ${n})`;
-
-    it('as the plain count, with the plain title, when no holiday shift is claimed', () => {
-      const data = plan(2);
-      for (const date of ['2027-01-02', '2027-01-03']) put(data, date, 'A', 'R12');
-      put(data, '2027-01-09', 'A', 'R12', true); // pinned, but not on a holiday
-      put(data, '2027-01-01', 'B', 'N12'); // on a holiday, but not pinned
-      renderMonth(data);
-      expect(figure('A')).toHaveTextContent(/^3$/);
-      expect(figure('B')).toHaveTextContent(/^1$/);
-      expect(within(screen.getByTestId('totals-A')).queryByText(/\+/)).toBeNull();
-    });
-
-    it('as 3+1 for three shifts and one claimed holiday shift, and says what the +1 is', () => {
-      const data = plan(2);
-      put(data, '2027-01-01', 'A', 'R12', true); // New Year's Day, entered by hand: claimed
-      for (const date of ['2027-01-09', '2027-01-16', '2027-01-23']) put(data, date, 'A', 'R12');
-      renderMonth(data);
-      expect(figure('A', CLAIMED(1))).toHaveTextContent(/^3\+1$/);
-      expect(within(screen.getByTestId('totals-A')).queryByTitle('12h')).toBeNull();
-      expect(figure('B')).toHaveTextContent(/^0$/); // and the others read as they did
-      // Four 12-hour shifts, one of them claimed: Kontrola lists no M5 for A.
-      expect(checks().queryByText(/dvanáctihodinové směny \(max/)).toBeNull();
-    });
-
-    it('as 0+2 for claimed holidays alone: they count toward nothing', () => {
-      const data = plan(2);
-      put(data, '2027-03-26', 'A', 'R12', true); // Good Friday
-      put(data, '2027-03-29', 'A', 'N12', true); // Easter Monday
-      renderMonth(data, '2027-03');
-      expect(figure('A', CLAIMED(2))).toHaveTextContent(/^0\+2$/);
-    });
-
-    it('with each edit', async () => {
-      const data = plan(1);
-      put(data, '2027-01-01', 'A', 'R12', true);
-      renderMonth(data);
-      expect(figure('A', CLAIMED(1))).toHaveTextContent(/^0\+1$/);
-      await choose('A', '2027-01-09', 'R12');
-      expect(figure('A', CLAIMED(1))).toHaveTextContent(/^1\+1$/);
-      await choose('A', '2027-01-01', 'Vymazat');
-      expect(figure('A')).toHaveTextContent(/^1$/);
-    });
+  it('shows the 12h figure as the count of the 12-hour shifts, holidays included', () => {
+    const data = plan(2);
+    put(data, '2027-01-01', 'A', 'R12'); // New Year's Day, a holiday, counts like any other day
+    for (const date of ['2027-01-02', '2027-01-03']) put(data, date, 'A', 'N12');
+    renderMonth(data);
+    const totals = within(screen.getByTestId('totals-A'));
+    expect(totals.getByTitle('12h')).toHaveTextContent(/^3$/);
+    expect(totals.queryByText(/\+/)).toBeNull();
+    expect(within(screen.getByTestId('totals-B')).getByTitle('12h')).toHaveTextContent(/^0$/);
   });
 
   it('use the days that the person is in the team for the FPD', () => {
@@ -2092,7 +2033,7 @@ describe('the page as it runs', () => {
       </StrictMode>,
     );
     await choose('A', MONDAY, 'R1');
-    expect(stored(MONDAY, 'A')).toStrictEqual({ code: 'R1', pinned: true });
+    expect(stored(MONDAY, 'A')).toStrictEqual({ code: 'R1' });
     await userEvent.click(cell('A', MONDAY));
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();

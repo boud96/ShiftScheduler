@@ -31,7 +31,7 @@ describe('tsv', () => {
     ]);
     expect(plan.ignored.map((i) => i.value)).toEqual(['Šk.', '1', '2', '0']);
   });
-  it('pins pasted shifts, not requests', () => {
+  it('stores a pasted code as that code alone', () => {
     const d = newAppData();
     const id = d.people[0].id;
     const out = applyPaste(d, {
@@ -41,7 +41,7 @@ describe('tsv', () => {
       ],
       ignored: [],
     });
-    expect(out.cells['2026-12-31'][id]).toEqual({ code: 'N', pinned: true });
+    expect(out.cells['2026-12-31'][id]).toEqual({ code: 'N' });
     expect(out.cells['2027-01-02'][id]).toEqual({ code: 'x' });
   });
 });
@@ -71,10 +71,10 @@ describe('personRowTsv', () => {
       expect(personRowTsv(d, month, ids[0]).split('\t')).toEqual(Array(days).fill(''));
     }
   });
-  it('writes the name of every code, pinned or not', () => {
+  it('writes the name of every code', () => {
     const { d, ids } = team();
     CODES.forEach((code, i) => {
-      d.cells[jan(i + 1)] = { [ids[0]]: code === 'N' ? { code, pinned: true } : { code } };
+      d.cells[jan(i + 1)] = { [ids[0]]: { code } };
     });
     expect(personRowTsv(d, '2027-01', ids[0]).split('\t')).toEqual([
       ...CODES,
@@ -314,7 +314,7 @@ describe('planPaste', () => {
   });
   it('does not change the data it plans for', () => {
     const { d, ids } = team();
-    d.cells[jan(1)] = { [ids[0]]: { code: 'R1', pinned: true } };
+    d.cells[jan(1)] = { [ids[0]]: { code: 'R1' } };
     const before = structuredClone(d);
     planJan(d, ids[0], jan(1), 'x\tDOV\nMD');
     expect(d).toEqual(before);
@@ -458,19 +458,19 @@ describe('applyPaste', () => {
     namesColumn: false,
   });
 
-  it.each(['R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12'] as const)('pins the shift %s', (code) => {
-    const { d, ids } = team();
-    const out = applyPaste(d, write(ids[0], jan(5), code));
-    expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code, pinned: true });
-  });
-  it.each(['DOV', 'MD', 'OP', 'NEM', 'x'] as const)('stores %s without a pin', (code) => {
+  it.each(['R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12'] as const)('stores the shift %s as its code alone', (code) => {
     const { d, ids } = team();
     const out = applyPaste(d, write(ids[0], jan(5), code));
     expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code });
   });
-  it('replaces the cell it writes to, pin included', () => {
+  it.each(['DOV', 'MD', 'OP', 'NEM', 'x'] as const)('stores %s as its code alone', (code) => {
     const { d, ids } = team();
-    d.cells[jan(4)] = { [ids[0]]: { code: 'N', pinned: true } };
+    const out = applyPaste(d, write(ids[0], jan(5), code));
+    expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code });
+  });
+  it('replaces the cell it writes to', () => {
+    const { d, ids } = team();
+    d.cells[jan(4)] = { [ids[0]]: { code: 'N' } };
     d.cells[jan(5)] = { [ids[0]]: { code: 'DOV' } };
     const out = applyPaste(d, {
       writes: [
@@ -480,11 +480,11 @@ describe('applyPaste', () => {
       ignored: [],
     });
     expect(out.cells[jan(4)][ids[0]]).toStrictEqual({ code: 'x' });
-    expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code: 'R2', pinned: true });
+    expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code: 'R2' });
   });
   it('keeps every other cell and leaves its input alone', () => {
     const { d, ids } = team();
-    d.cells[jan(4)] = { [ids[0]]: { code: 'R1' }, [ids[1]]: { code: 'N', pinned: true } };
+    d.cells[jan(4)] = { [ids[0]]: { code: 'R1' }, [ids[1]]: { code: 'N' } };
     d.cells[jan(5)] = { [ids[1]]: { code: 'DOV' } };
     d.cells[jan(6)] = { [ids[2]]: { code: 'O' } };
     const before = structuredClone(d);
@@ -522,7 +522,7 @@ describe('copy a row, paste it back', () => {
     expect(plan.ignored).toEqual([]);
     expect(plan.writes).toHaveLength(cells.length);
     expect(personRowTsv(out, '2027-01', ids[1])).toBe(row);
-    expect(out.cells[jan(9)][ids[1]]).toEqual({ code: 'N12', pinned: true });
+    expect(out.cells[jan(9)][ids[1]]).toEqual({ code: 'N12' });
     expect(out.cells[jan(3)][ids[1]]).toEqual({ code: 'x' });
   });
 });
@@ -683,7 +683,7 @@ describe("copying a row with doctor's notes", () => {
     const { d, ids } = team();
     const [a] = ids;
     d.cells[jan(1)] = { [a]: { code: 'R1' } }; // a shift
-    d.cells[jan(2)] = { [a]: { code: 'N', pinned: true } }; // a shift, and a note beside it
+    d.cells[jan(2)] = { [a]: { code: 'N' } }; // a shift, and a note beside it
     d.doctor[jan(2)] = { [a]: MORNING };
     d.doctor[jan(3)] = { [a]: MORNING }; // a note and no cell
     d.doctor[jan(4)] = { [a]: { from: 510, to: 720 } }; // the same with minutes
@@ -1011,11 +1011,11 @@ describe("applyPaste, doctor's notes", () => {
 
   it('pasting L onto a day with a shift keeps the shift and adds the note', () => {
     const { d, ids } = team();
-    d.cells[jan(5)] = { [ids[0]]: { code: 'R1', pinned: true } };
+    d.cells[jan(5)] = { [ids[0]]: { code: 'R1' } };
     d.cells[jan(6)] = { [ids[0]]: { code: 'O' } };
     const out = applyPaste(d, planJan(d, ids[0], jan(5), 'L 8-12\tL 8:30-12'));
-    expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code: 'R1', pinned: true });
-    expect(out.cells[jan(6)][ids[0]]).toStrictEqual({ code: 'O' }); // not pinned by a note
+    expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code: 'R1' });
+    expect(out.cells[jan(6)][ids[0]]).toStrictEqual({ code: 'O' });
     expect(out.doctor[jan(5)][ids[0]]).toStrictEqual(MORNING);
     expect(out.doctor[jan(6)][ids[0]]).toStrictEqual({ from: 510, to: 720 });
   });
@@ -1051,15 +1051,15 @@ describe("applyPaste, doctor's notes", () => {
     d.doctor[jan(5)] = { [ids[0]]: MORNING };
     const out = applyPaste(d, planJan(d, ids[0], jan(5), 'x\tR1'));
     expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code: 'x' });
-    expect(out.cells[jan(6)][ids[0]]).toStrictEqual({ code: 'R1', pinned: true });
+    expect(out.cells[jan(6)][ids[0]]).toStrictEqual({ code: 'R1' });
     expect(out.doctor).toStrictEqual({ [jan(5)]: { [ids[0]]: MORNING } });
   });
   it('stores the codes and the notes of one paste together', () => {
     const { d, ids } = team();
     const out = applyPaste(d, planJan(d, ids[0], jan(1), 'R1\tL 8-12\nL 9-10\tN'));
     expect(out.cells).toStrictEqual({
-      [jan(1)]: { [ids[0]]: { code: 'R1', pinned: true } },
-      [jan(2)]: { [ids[1]]: { code: 'N', pinned: true } },
+      [jan(1)]: { [ids[0]]: { code: 'R1' } },
+      [jan(2)]: { [ids[1]]: { code: 'N' } },
     });
     expect(out.doctor).toStrictEqual({
       [jan(2)]: { [ids[0]]: MORNING },
@@ -1072,7 +1072,7 @@ describe("applyPaste, doctor's notes", () => {
       writes: [{ personId: ids[0], date: jan(5), code: 'R2' }],
       doctorWrites: [{ personId: ids[0], date: jan(5), note: MORNING }],
     });
-    expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code: 'R2', pinned: true });
+    expect(out.cells[jan(5)][ids[0]]).toStrictEqual({ code: 'R2' });
     expect(out.doctor[jan(5)][ids[0]]).toStrictEqual(MORNING);
   });
   it('leaves its input alone, notes included, and keeps what it does not write', () => {
@@ -1142,7 +1142,7 @@ describe("copy a row with doctor's notes, paste it back", () => {
       expect(personRowTsv(out, '2027-01', target)).toBe(row);
       expect(out.doctor[jan(4)][target]).toStrictEqual({ from: 510, to: 720 });
       expect(out.doctor[jan(31)][target]).toStrictEqual({ from: 0, to: 1440 });
-      expect(out.cells[jan(9)][target]).toStrictEqual({ code: 'N12', pinned: true });
+      expect(out.cells[jan(9)][target]).toStrictEqual({ code: 'N12' });
       // The absence, the x and the shift come back as they are; the notes beside them stay behind.
       expect(out.cells[jan(6)][target]).toStrictEqual({ code: 'NEM' });
       expect(out.cells[jan(7)][target]).toStrictEqual({ code: 'x' });

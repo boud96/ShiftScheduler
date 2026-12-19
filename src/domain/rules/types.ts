@@ -39,13 +39,8 @@ export type Sink = (f: Finding) => void;
 export interface PersonStats {
   /** Hours credited: shifts at their hours, absences at `absenceHours`, a request nothing. */
   hours: number;
-  /** R12 and N12, claimed holiday shifts included. */
+  /** R12 and N12. */
   twelve: number;
-  /**
-   * R12 and N12 that are claimed holiday shifts (`EnginePerson.claimed`), which the totals show
-   * apart. No rule reads it.
-   */
-  claimedTwelve: number;
   /** N and N12. */
   nights: number;
   /**

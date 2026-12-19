@@ -62,7 +62,6 @@ export interface Settings {
 
 export interface StoredCell {
   code: CodeName;
-  pinned?: boolean;
 }
 
 /**

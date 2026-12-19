@@ -358,9 +358,8 @@ describe('the day after the month', () => {
   });
 });
 
-// The weekend minimum (M12), and the claimed holiday shifts of Phase 1.1, which the stats count
-// apart. February 2027 starts on a Monday, so its weekends are days 5-6, 12-13, 19-20 and 26-27
-// (counted from 0). January 2027 starts on Friday 1 Jan, a public holiday: day 0 is a holiday and
+// The weekend minimum (M12). February 2027 starts on a Monday, so its weekends are days 5-6,
+// 12-13, 19-20 and 26-27 (counted from 0). January 2027 starts on Friday 1 Jan, a public holiday: day 0 is a holiday and
 // its weekends are days 1-2, 8-9, 15-16, 22-23 and 29-30.
 
 /** A strip with the codes of `shifts` (a day counted from 0, and its code), nothing elsewhere. */
@@ -375,10 +374,6 @@ const bare = (people: PersonPatch[], settings: Partial<Settings> = {}, month = '
   ctxFor(month, people, {
     coverage: noCoverage, fpdHoursPerWeekday: 0, wishLevels: noWishes(), ...settings,
   });
-/** January 2027, with the R12 on Fri 1 Jan (a public holiday) pinned for the person: claimed. */
-const claimedJan = ctxFor('2027-01', [{ pinned: { '2027-01-01': 'R12' } }]);
-/** The same January, with nothing pinned. */
-const plainJan = ctxFor('2027-01', 1);
 /** The findings of rule `id` for the strips of a team. */
 const found = (ctx: MonthContext, id: Parameters<typeof rules>[1], ...strips: string[]) =>
   rules(run(ctx, rowsOf(ctx, strips)), id);
@@ -396,17 +391,6 @@ describe('M12, a warning', () => {
     expect(of(two, strip, 'M12')).toEqual(
       message === null ? [] : [{ severity: 'warning', penalty: WARNING, days: [], message }],
     );
-  });
-});
-
-describe('a claimed holiday shift is extra, in detail', () => {
-  it('is read from a pinned R12 on a holiday', () => {
-    expect(claimedJan.people[0].claimed[claimedJan.first]).toBe(1);
-    expect(plainJan.people[0].claimed[plainJan.first]).toBe(0);
-  });
-  it('is counted in the stats apart from the 12-hour shifts that count', () => {
-    const ev = run(claimedJan, rowsOf(claimedJan, [r12(0, 1, 2, 8)]));
-    expect(ev.persons[0]).toMatchObject({ twelve: 4, claimedTwelve: 1 });
   });
 });
 
@@ -442,12 +426,6 @@ describe('M12 in detail', () => {
     expect(found(switched, 'M12', strip({ 5: 'R1', 6: 'R12' }))).toEqual([]);
     expect(found(switched, 'M12', strip({ 5: 'R1', 7: 'R12' })).map((f) => f.message))
       .toEqual(['víkendových směn: 1 (min. 2)']);
-  });
-  it('counts a claimed holiday shift on a weekend day like any other', () => {
-    // Sat 8 May 2027 is a public holiday: its R12, pinned, is claimed, and counts all the same
-    const may = ctxFor('2027-05', [{ pinned: { '2027-05-08': 'R12' } }]);
-    expect(may.people[0].claimed[may.first + 7]).toBe(1);
-    expect(found(may, 'M12', strip({ 7: 'R12', 8: 'R12' }))).toEqual([]);
   });
   it('counts the shifts on the Saturdays and Sundays of the month in the stats', () => {
     // R1 on Mon 1, Sat 6 and Sun 7 (N), DOV on Sat 13, x on Sun 14, N12 on Sat 20

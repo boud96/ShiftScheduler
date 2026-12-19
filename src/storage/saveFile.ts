@@ -80,6 +80,7 @@ const isStoredCell = (v: unknown): boolean =>
   isObject(v) &&
   typeof v.code === 'string' &&
   CELL_CODES.has(v.code) &&
+  // A pin of version 1 and 2 is accepted, and dropped by `withoutPins`.
   (v.pinned === undefined || typeof v.pinned === 'boolean');
 
 const isDay = (v: unknown): boolean => isObject(v) && Object.values(v).every(isStoredCell);
@@ -127,6 +128,16 @@ function fillIn<T extends object>(defaults: T, given: unknown): T {
 /** The entries of `given` without those named in `names`: what Phase 2 deleted, dropped by name. */
 function without(given: Json, names: readonly string[]): Json {
   return Object.fromEntries(Object.entries(given).filter(([key]) => !names.includes(key)));
+}
+
+/** The cells with the code of each alone: a pin, which Phase 2 deleted, is dropped as a file opens. */
+function withoutPins(cells: AppData['cells']): AppData['cells'] {
+  return Object.fromEntries(
+    Object.entries(cells).map(([date, day]) => [
+      date,
+      Object.fromEntries(Object.entries(day).map(([id, cell]) => [id, { code: cell.code }])),
+    ]),
+  );
 }
 
 /** The settings that Phase 2 deleted: an older file still holds them. */
@@ -201,6 +212,7 @@ function completePerson(given: Json & { id: string; name: string }): Person {
  *
  * The settings and the person entries of the rules that Phase 2 deleted are dropped by name, and
  * `wishLevels` keeps only the wishes the app has.
+ * A cell of an older file may carry `pinned` as a boolean: it is accepted and left out of the cell.
  *
  * Version 1, which Phase 1 wrote, is opened too. It differs from version 2 only by what it lacks:
  * the doctor's notes and three settings. All of them are completed from the defaults (no notes),
@@ -233,7 +245,7 @@ export function parseSaveFile(text: string): AppData {
     schemaVersion: SCHEMA_VERSION,
     people: people.map(completePerson),
     settings: completeSettings(settings),
-    cells,
+    cells: withoutPins(cells),
     doctor: withoutStrangers(doctor, new Set(people.map((person) => person.id))),
     months,
   };

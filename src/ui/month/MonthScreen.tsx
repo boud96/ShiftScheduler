@@ -30,7 +30,6 @@ function defaultMonth(): MonthKey {
 
 /** The month as the screen shows it: the grid made of the data, and what the rules say of it. */
 interface MonthView {
-  cells: AppData['cells'];
   doctor: AppData['doctor'];
   grid: MonthGrid;
   evaluation: MonthEval;
@@ -51,7 +50,6 @@ function buildView(data: AppData, month: MonthKey): MonthView {
   const twelveDays = grid.ctx.days.filter((day) => day.inMonth && day.dayType === 'twelve');
   const fpd = fmtH(fpdForMonth(month, data.settings));
   return {
-    cells: data.cells,
     doctor: data.doctor,
     grid,
     evaluation,
@@ -63,10 +61,9 @@ function buildView(data: AppData, month: MonthKey): MonthView {
   };
 }
 
-/** What a pick from the menu stores. A shift is pinned: a manual edit means "keep this". */
+/** What a pick from the menu stores: the code alone. */
 function storedCell(code: CodeInt): StoredCell {
-  const name = nameOf(code) as CodeName;
-  return isShift(code) ? { code: name, pinned: true } : { code: name };
+  return { code: nameOf(code) as CodeName };
 }
 
 /**
@@ -149,10 +146,6 @@ export function MonthScreen({ initialMonth }: MonthScreenProps) {
   const onChoose = (choice: MenuChoice) => {
     if (selected === null) return;
     const { date, personId } = selected;
-    if (choice.type === 'pin') {
-      dispatch({ type: 'togglePin', date, personId });
-      return;
-    }
     if (choice.type === 'doctor') {
       dispatch({ type: 'setDoctor', date, personId, note: choice.note });
       return;
@@ -226,7 +219,6 @@ export function MonthScreen({ initialMonth }: MonthScreenProps) {
         grid={view.grid}
         evaluation={view.evaluation}
         names={view.names}
-        cells={view.cells}
         doctor={view.doctor}
         marks={marks}
         selected={selected}

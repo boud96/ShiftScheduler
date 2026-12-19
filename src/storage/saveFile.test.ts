@@ -64,17 +64,37 @@ describe('what Phase 2 deleted', () => {
   });
 });
 
+describe('the pins of an older file', () => {
+  /** A version 2 file with R12 pinned for p1, and a plain N for p2, on a day of January. */
+  const pinnedFile = (version: number): string => {
+    const raw: Record<string, any> = JSON.parse(serialize(newAppData()));
+    raw.schemaVersion = version;
+    raw.cells['2027-01-01'] = { p1: { code: 'R12', pinned: true }, p2: { code: 'N', pinned: false } };
+    return JSON.stringify(raw);
+  };
+  it('drops a pin as a cell of an older file is read', () => {
+    for (const version of [1, 2]) {
+      const file = pinnedFile(version);
+      expect(parseSaveFile(file).cells['2027-01-01'].p1).toEqual({ code: 'R12' });
+      expect(parseSaveFile(file).cells['2027-01-01'].p2).toStrictEqual({ code: 'N' });
+    }
+  });
+  it('writes no pin in the next save', () => {
+    expect(serialize(parseSaveFile(pinnedFile(2)))).not.toContain('pinned');
+  });
+});
+
 // Beyond the brief: what parseSaveFile checks (ruling R27), in the order it checks it.
 
 const NOT_A_PLAN = 'Tohle není soubor s plánem směn.';
 const TOO_NEW = 'Soubor je z novější verze aplikace.';
 const CORRUPT = 'Soubor je poškozený.';
 
-/** A plan with a little of everything: pins, requests, absences, a closed and a draft month. */
+/** A plan with a little of everything: shifts, requests, absences, a closed and a draft month. */
 function samplePlan(): AppData {
   const d = newAppData();
   d.cells['2027-01-04'] = {
-    p1: { code: 'R1', pinned: true },
+    p1: { code: 'R1' },
     p2: { code: 'x' },
     p3: { code: 'N' },
   };
@@ -515,7 +535,7 @@ describe('parseSaveFile', () => {
       expect(errorWith((raw) => { raw.cells['2027-01-05'] = { p1: cell }; })).toBe(CORRUPT);
     });
 
-    it('accepts every code the app knows, pinned or not, and an empty day', () => {
+    it('accepts every code the app knows, a pin of an older file too, and an empty day', () => {
       const codes = ['R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12', 'DOV', 'MD', 'OP', 'NEM', 'x'];
       const day: Raw = {};
       codes.forEach((code, i) => { day[`q${i}`] = i % 2 ? { code, pinned: true } : { code }; });
@@ -524,7 +544,9 @@ describe('parseSaveFile', () => {
         raw.cells['2027-03-01'] = day;
         raw.cells['2027-03-02'] = {};
       });
-      expect(parsed.cells['2027-03-01']).toEqual(day);
+      // The pins are dropped: each cell is its code alone.
+      expect(parsed.cells['2027-03-01']).toEqual(
+        Object.fromEntries(Object.entries(day).map(([id, cell]) => [id, { code: cell.code }])));
       expect(parsed.cells['2027-03-02']).toEqual({});
     });
 

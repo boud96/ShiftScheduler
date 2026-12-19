@@ -47,8 +47,8 @@ function plan(count = 8): AppData {
 }
 
 /** Stores `code` for `person` on `date`. */
-function put(data: AppData, date: ISODate, person: PersonId, code: CodeName, pinned = false) {
-  (data.cells[date] ??= {})[person] = pinned ? { code, pinned } : { code };
+function put(data: AppData, date: ISODate, person: PersonId, code: CodeName) {
+  (data.cells[date] ??= {})[person] = { code };
 }
 
 interface RenderOptions {
@@ -224,8 +224,8 @@ describe('where a paste starts', () => {
     expect(within(dialog()).getByText('Začátek: Operátor A, 1. 1.')).toBeVisible();
     await paste('R1\tR2');
     await userEvent.click(apply());
-    expect(stored('2027-01-01', 'A')).toStrictEqual({ code: 'R1', pinned: true });
-    expect(stored('2027-01-02', 'A')).toStrictEqual({ code: 'R2', pinned: true });
+    expect(stored('2027-01-01', 'A')).toStrictEqual({ code: 'R1' });
+    expect(stored('2027-01-02', 'A')).toStrictEqual({ code: 'R2' });
   });
 
   it('is the selected cell, whichever person and day it is', async () => {
@@ -235,8 +235,8 @@ describe('where a paste starts', () => {
     expect(within(dialog()).getByText('Začátek: Operátor C, 6. 1.')).toBeVisible();
     await paste('O\tR1\nx');
     await userEvent.click(apply());
-    expect(stored('2027-01-06', 'C')).toStrictEqual({ code: 'O', pinned: true });
-    expect(stored('2027-01-07', 'C')).toStrictEqual({ code: 'R1', pinned: true });
+    expect(stored('2027-01-06', 'C')).toStrictEqual({ code: 'O' });
+    expect(stored('2027-01-07', 'C')).toStrictEqual({ code: 'R1' });
     expect(stored('2027-01-06', 'D')).toStrictEqual({ code: 'x' });
     expect(stored('2027-01-01', 'A')).toBeUndefined();
   });
@@ -248,10 +248,10 @@ describe('where a paste starts', () => {
     expect(within(dialog()).getByText('Začátek: Operátor B, 30. 12.')).toBeVisible();
     await paste('N\tR1\tx');
     await userEvent.click(apply());
-    expect(stored('2026-12-30', 'B')).toStrictEqual({ code: 'N', pinned: true });
-    expect(stored('2026-12-31', 'B')).toStrictEqual({ code: 'R1', pinned: true });
+    expect(stored('2026-12-30', 'B')).toStrictEqual({ code: 'N' });
+    expect(stored('2026-12-31', 'B')).toStrictEqual({ code: 'R1' });
     expect(stored('2027-01-01', 'B')).toStrictEqual({ code: 'x' });
-    expect(cell('B', '2026-12-30')).toHaveTextContent('N📌');
+    expect(cell('B', '2026-12-30')).toHaveTextContent('N');
   });
 
   it('is the first person of the month grid, who may not be the first of the team', async () => {
@@ -375,7 +375,7 @@ describe('the preview', () => {
 
     await userEvent.click(apply());
     expect(stored('2027-01-01', 'A')).toStrictEqual({ code: 'x' });
-    expect(stored('2027-01-01', 'B')).toStrictEqual({ code: 'R1', pinned: true });
+    expect(stored('2027-01-01', 'B')).toStrictEqual({ code: 'R1' });
     expect(stored('2027-01-02', 'A')).toBeUndefined(); // foo went nowhere
   });
 
@@ -482,7 +482,7 @@ describe('closing the dialog', () => {
     await paste('R1');
     await userEvent.click(apply());
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(stored('2027-01-01', 'A')).toStrictEqual({ code: 'R1', pinned: true });
+    expect(stored('2027-01-01', 'A')).toStrictEqual({ code: 'R1' });
     expect(opener()).toHaveFocus();
   });
 
@@ -553,7 +553,7 @@ describe('closing the dialog', () => {
 // --- What Použít stores ----------------------------------------------------------------------
 
 describe('what Použít stores', () => {
-  it('pins every shift, and stores x and the absences as they are', async () => {
+  it('stores every shift, x and every absence as its code alone', async () => {
     renderMonth(plan(2));
     await open();
     setText('R1\tR2\tO20\tO\tN\tR12\tN12\tDOV\tMD\tOP\tNEM\tx');
@@ -572,13 +572,13 @@ describe('what Použít stores', () => {
       stored('2027-01-11', 'A'),
       stored('2027-01-12', 'A'),
     ]).toStrictEqual([
-      { code: 'R1', pinned: true },
-      { code: 'R2', pinned: true },
-      { code: 'O20', pinned: true },
-      { code: 'O', pinned: true },
-      { code: 'N', pinned: true },
-      { code: 'R12', pinned: true },
-      { code: 'N12', pinned: true },
+      { code: 'R1' },
+      { code: 'R2' },
+      { code: 'O20' },
+      { code: 'O' },
+      { code: 'N' },
+      { code: 'R12' },
+      { code: 'N12' },
       { code: 'DOV' },
       { code: 'MD' },
       { code: 'OP' },
@@ -587,20 +587,20 @@ describe('what Použít stores', () => {
     ]);
   });
 
-  it('replaces what a cell held, a pin included, and leaves the cells it misses', async () => {
+  it('replaces what a cell held, and leaves the cells it misses', async () => {
     const data = plan(2);
-    put(data, '2027-01-01', 'A', 'R1', true);
+    put(data, '2027-01-01', 'A', 'R1');
     put(data, '2027-01-02', 'A', 'O');
-    put(data, '2027-01-03', 'A', 'N', true);
+    put(data, '2027-01-03', 'A', 'N');
     put(data, '2027-01-01', 'B', 'DOV');
     renderMonth(data);
     await open();
     setText('x\tDOV\t\nR2'); // the third cell is empty: it writes nothing
     await userEvent.click(apply());
-    expect(stored('2027-01-01', 'A')).toStrictEqual({ code: 'x' }); // no pin left behind
+    expect(stored('2027-01-01', 'A')).toStrictEqual({ code: 'x' });
     expect(stored('2027-01-02', 'A')).toStrictEqual({ code: 'DOV' });
-    expect(stored('2027-01-03', 'A')).toStrictEqual({ code: 'N', pinned: true });
-    expect(stored('2027-01-01', 'B')).toStrictEqual({ code: 'R2', pinned: true });
+    expect(stored('2027-01-03', 'A')).toStrictEqual({ code: 'N' });
+    expect(stored('2027-01-01', 'B')).toStrictEqual({ code: 'R2' });
   });
 
   it('shows the cells at once, and the checks follow like after any edit', async () => {
@@ -611,8 +611,8 @@ describe('what Použít stores', () => {
     await open();
     await paste('O\tR1'); // 8 h of rest between them: rule M2
     await userEvent.click(apply());
-    expect(cell('C', '2027-01-06')).toHaveTextContent('O📌');
-    expect(cell('C', '2027-01-07')).toHaveTextContent('R1📌');
+    expect(cell('C', '2027-01-06')).toHaveTextContent('O');
+    expect(cell('C', '2027-01-07')).toHaveTextContent('R1');
     expect(screen.getByText(/Operátor C · 6\. 1\.: R1 hned po O: jen 8 h odpočinku/)).toBeVisible();
     expect(screen.getByTestId('totals-C')).toHaveTextContent('15 / 0');
   });
@@ -649,18 +649,18 @@ describe("doctor's notes", () => {
 
   it('keeps the shift or the absence of the day and adds the note beside it', async () => {
     const data = plan(2);
-    put(data, '2027-01-05', 'A', 'R1', true);
+    put(data, '2027-01-05', 'A', 'R1');
     put(data, '2027-01-06', 'A', 'DOV');
     renderMonth(data);
     await userEvent.click(cell('A', '2027-01-05'));
     await open();
     await paste('L 8-12\tL 9-10');
     await userEvent.click(apply());
-    expect(stored('2027-01-05', 'A')).toStrictEqual({ code: 'R1', pinned: true });
+    expect(stored('2027-01-05', 'A')).toStrictEqual({ code: 'R1' });
     expect(stored('2027-01-06', 'A')).toStrictEqual({ code: 'DOV' });
     expect(noted('2027-01-05', 'A')).toStrictEqual({ from: 480, to: 720 });
     expect(noted('2027-01-06', 'A')).toStrictEqual({ from: 540, to: 600 });
-    expect(cell('A', '2027-01-05')).toHaveTextContent('R1📌L');
+    expect(cell('A', '2027-01-05')).toHaveTextContent('R1L');
     expect(cell('A', '2027-01-06')).toHaveTextContent('DOVL');
   });
 
@@ -670,10 +670,10 @@ describe("doctor's notes", () => {
     await paste('R1\tL 8-12\nL 9-10\tN');
     expect(summary()).toHaveTextContent(/^Rozpoznáno: 4 · Ignorováno: 0$/);
     await userEvent.click(apply());
-    expect(stored('2027-01-01', 'A')).toStrictEqual({ code: 'R1', pinned: true });
+    expect(stored('2027-01-01', 'A')).toStrictEqual({ code: 'R1' });
     expect(noted('2027-01-02', 'A')).toStrictEqual({ from: 480, to: 720 });
     expect(noted('2027-01-01', 'B')).toStrictEqual({ from: 540, to: 600 });
-    expect(stored('2027-01-02', 'B')).toStrictEqual({ code: 'N', pinned: true });
+    expect(stored('2027-01-02', 'B')).toStrictEqual({ code: 'N' });
   });
 
   it('keeps Použít off while every L has no usable time', async () => {
@@ -697,7 +697,7 @@ describe("doctor's notes", () => {
     const writeText = vi.fn<WriteText>(async () => undefined);
     setClipboard(writeText);
     const data = plan(2);
-    put(data, '2027-01-02', 'A', 'R1', true);
+    put(data, '2027-01-02', 'A', 'R1');
     data.doctor['2027-01-02'] = { A: { from: 480, to: 720 } }; // beside a shift
     data.doctor['2027-01-03'] = { A: { from: 510, to: 720 } };
     put(data, '2027-01-04', 'A', 'DOV');
@@ -713,7 +713,7 @@ describe("doctor's notes", () => {
     setClipboard(writeText);
     const data = plan(3);
     data.doctor['2027-01-01'] = { A: { from: 480, to: 720 } };
-    put(data, '2027-01-02', 'A', 'N', true);
+    put(data, '2027-01-02', 'A', 'N');
     data.doctor['2027-01-04'] = { A: { from: 510, to: 720 } };
     renderMonth(data);
     await userEvent.click(copyButton('Operátor A'));
@@ -727,7 +727,7 @@ describe("doctor's notes", () => {
     expect(summary()).toHaveTextContent(/^Rozpoznáno: 3 · Ignorováno: 0$/);
     await userEvent.click(apply());
     expect(noted('2027-01-01', 'B')).toStrictEqual({ from: 480, to: 720 });
-    expect(stored('2027-01-02', 'B')).toStrictEqual({ code: 'N', pinned: true });
+    expect(stored('2027-01-02', 'B')).toStrictEqual({ code: 'N' });
     expect(noted('2027-01-04', 'B')).toStrictEqual({ from: 510, to: 720 });
   });
 });
@@ -776,13 +776,13 @@ describe('the copy button of a row', () => {
     const writeText = vi.fn<WriteText>(async () => undefined);
     setClipboard(writeText);
     const data = plan(2);
-    put(data, '2027-02-03', 'A', 'R1', true);
+    put(data, '2027-02-03', 'A', 'R1');
     put(data, '2027-02-28', 'A', 'N');
     put(data, '2027-01-03', 'A', 'x'); // January's, not to be copied
     renderMonth(data);
     await next();
     await userEvent.click(copyButton('Operátor A'));
-    // February 2027 has 28 days: 28 fields, a pin is just the name of the shift.
+    // February 2027 has 28 days: 28 fields.
     expect(writeText).toHaveBeenCalledWith(`\t\tR1${'\t'.repeat(24)}\tN`);
     await screen.findByText(COPIED);
   });
@@ -977,8 +977,8 @@ describe('in the page', () => {
     );
     await userEvent.paste('R2');
     await userEvent.click(panel.getByRole('button', { name: 'Použít' }));
-    expect(panel.getByTestId('cell-B-2026-12-08')).toHaveTextContent('R2📌');
-    expect(stored('2026-12-08', 'B')).toStrictEqual({ code: 'R2', pinned: true });
+    expect(panel.getByTestId('cell-B-2026-12-08')).toHaveTextContent('R2');
+    expect(stored('2026-12-08', 'B')).toStrictEqual({ code: 'R2' });
   });
 
   it('works under StrictMode, which renders everything twice', async () => {

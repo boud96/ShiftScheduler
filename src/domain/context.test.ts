@@ -11,13 +11,13 @@ describe('buildMonthGrid', () => {
   it('puts the tail first and marks fixed cells', () => {
     const data = newAppData(); const [a, b] = data.people;
     data.cells['2026-12-31'] = { [a.id]: { code: 'N' } };
-    data.cells['2027-01-02'] = { [a.id]: { code: 'x' }, [b.id]: { code: 'R12', pinned: true } };
+    data.cells['2027-01-02'] = { [a.id]: { code: 'x' }, [b.id]: { code: 'R12' } };
     data.cells['2027-01-04'] = { [b.id]: { code: 'R1' } };
     const g = buildMonthGrid(data, '2027-01');
     expect(g.ctx.first).toBe(7);
     expect(g.rows[0][6]).toBe(Code.N);
     expect(g.rows[0][8]).toBe(Code.X);
-    expect([g.fixed[0][6], g.fixed[0][8], g.fixed[1][8], g.fixed[1][10]]).toEqual([1, 1, 1, 0]);
+    expect([g.fixed[0][6], g.fixed[0][8], g.fixed[1][8], g.fixed[1][10]]).toEqual([1, 1, 0, 0]);
   });
   it('prorates FPD, applies the hours adjustment, fixes inactive days', () => {
     const data = newAppData();
@@ -118,7 +118,7 @@ describe('buildMonthGrid in detail', () => {
     data.settings.fpdHoursPerWeekday = 8;
     expect(buildMonthGrid(data, '2027-12').ctx.people[3].fpd).toBe(23 * 8);
   });
-  it('fixes requests, absences and pinned shifts, and leaves the other cells free', () => {
+  it('fixes requests and absences, and leaves the other cells free', () => {
     const data = newAppData(); const id = data.people[0].id;
     const stored: Array<[string, StoredCell]> = [
       ['2027-01-04', { code: 'DOV' }],
@@ -127,9 +127,9 @@ describe('buildMonthGrid in detail', () => {
       ['2027-01-07', { code: 'NEM' }],
       ['2027-01-08', { code: 'x' }],
       ['2027-01-09', { code: 'R12' }],
-      ['2027-01-10', { code: 'N12', pinned: true }],
-      ['2027-01-11', { code: 'R1', pinned: false }],
-      ['2027-01-12', { code: 'R2', pinned: true }],
+      ['2027-01-10', { code: 'N12' }],
+      ['2027-01-11', { code: 'R1' }],
+      ['2027-01-12', { code: 'R2' }],
     ];
     for (const [date, cell] of stored) data.cells[date] = { [id]: cell };
     const g = buildMonthGrid(data, '2027-01');
@@ -137,7 +137,7 @@ describe('buildMonthGrid in detail', () => {
     expect(jan4to13(g.rows[0])).toEqual([
       Code.DOV, Code.MD, Code.OP, Code.NEM, Code.X, Code.R12, Code.N12, Code.R1, Code.R2, Code.EMPTY,
     ]);
-    expect(jan4to13(g.fixed[0])).toEqual([1, 1, 1, 1, 1, 0, 1, 0, 1, 0]);
+    expect(jan4to13(g.fixed[0])).toEqual([1, 1, 1, 1, 1, 0, 0, 0, 0, 0]);
   });
   it('fixes the whole tail, whatever it holds', () => {
     const data = newAppData();
@@ -168,7 +168,7 @@ describe('the day after the month', () => {
     data.cells['2027-02-01'] = {
       p1: { code: 'x' },
       p2: { code: 'DOV' },
-      p3: { code: 'R1', pinned: true },
+      p3: { code: 'R1' },
       p4: { code: 'N12' },
     };
     expect(nextDays(data, '2027-01')).toEqual([
@@ -283,37 +283,6 @@ describe('the last shift before the tail', () => {
   });
 });
 
-describe('the claimed holidays of each person', () => {
-  const peopleOf = (data: AppData, month = '2027-01') => buildMonthGrid(data, month).ctx.people;
-  /** The indexes at which a mask holds 1. */
-  const marked = (mask: Uint8Array) => Array.from(mask).flatMap((v, i) => (v === 1 ? [i] : []));
-
-  it('marks claimed holiday shifts', () => {
-    const data = newAppData();
-    data.cells['2027-01-01'] = {
-      p1: { code: 'R12', pinned: true }, // a pinned R12 on a holiday: claimed
-      p2: { code: 'R12' }, // not pinned
-    };
-    data.cells['2027-01-02'] = { p3: { code: 'R12', pinned: true } }; // a plain Saturday
-    const [p1, p2, p3, p4] = peopleOf(data);
-    expect(p1.claimed).toBeInstanceOf(Uint8Array);
-    expect(p1.claimed).toHaveLength(7 + 31);
-    expect(marked(p1.claimed)).toEqual([7]); // 1 January is the first day of the month
-    expect(marked(p2.claimed)).toEqual([]);
-    expect(marked(p3.claimed)).toEqual([]);
-    expect(marked(p4.claimed)).toEqual([]);
-  });
-
-  it('marks a claimed holiday shift on the tail, and on a holiday that is a weekend day', () => {
-    const data = newAppData();
-    data.cells['2026-12-25'] = { p1: { code: 'N12', pinned: true } }; // in the tail of January
-    expect(marked(peopleOf(data)[0].claimed)).toEqual([0]);
-    data.cells['2027-05-08'] = { p1: { code: 'R12', pinned: true } }; // a holiday, and a Saturday
-    expect(marked(peopleOf(data, '2027-05')[0].claimed)).toEqual([7 + 7]);
-  });
-
-});
-
 describe('applyRows in detail', () => {
   it('gives the same cells back when the rows were not edited', () => {
     const data = newAppData();
@@ -322,7 +291,7 @@ describe('applyRows in detail', () => {
     p8.activeTo = '2026-12-31';
     data.cells = {
       '2026-12-30': { [p1.id]: { code: 'N' } }, // the tail
-      '2027-01-02': { [p1.id]: { code: 'x' }, [p2.id]: { code: 'R12', pinned: true } },
+      '2027-01-02': { [p1.id]: { code: 'x' }, [p2.id]: { code: 'R12' } },
       '2027-01-04': { [p1.id]: { code: 'R1' }, [p2.id]: { code: 'DOV' } },
       '2027-01-05': { [p3.id]: { code: 'R2' } }, // before p3 joins
       '2027-01-06': { [p8.id]: { code: 'O' } }, // p8 has left and is not in the grid
@@ -348,17 +317,17 @@ describe('applyRows in detail', () => {
     g.rows[0][7 + 5] = Code.EMPTY;
     expect(applyRows(data, '2027-01', g.rows, g.fixed).cells).toEqual({});
   });
-  it('stores a shift without a pin next to the other cells of the day, and keeps pinned shifts', () => {
+  it('stores a shift as its code next to the other cells of the day, and keeps the fixed ones', () => {
     const data = newAppData();
-    data.cells['2027-01-02'] = { p4: { code: 'R12', pinned: true } };
+    data.cells['2027-01-02'] = { p4: { code: 'x' } };
     data.cells['2027-01-04'] = { p1: { code: 'R2' }, p2: { code: 'DOV' } };
     const g = buildMonthGrid(data, '2027-01');
     g.rows[0][7 + 3] = Code.N; // p1: R2 becomes N
     g.rows[2][7 + 3] = Code.O20; // p3: a new shift
-    g.rows[3][7 + 1] = Code.EMPTY; // p4: tries to clear a pinned shift
+    g.rows[3][7 + 1] = Code.EMPTY; // p4: tries to clear a request
     const out = applyRows(data, '2027-01', g.rows, g.fixed);
     expect(out.cells['2027-01-04']).toEqual({ p1: { code: 'N' }, p2: { code: 'DOV' }, p3: { code: 'O20' } });
-    expect(out.cells['2027-01-02']).toEqual({ p4: { code: 'R12', pinned: true } });
+    expect(out.cells['2027-01-02']).toEqual({ p4: { code: 'x' } });
   });
   it('writes month cells only, even when the fixed mask does not cover the tail', () => {
     const data = newAppData();

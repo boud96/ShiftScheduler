@@ -18,9 +18,9 @@ export interface Scenario {
 }
 
 /** Stores `code` for person `id` on `date`. */
-function put(data: AppData, date: ISODate, id: PersonId, code: CodeName, pinned = false): void {
+function put(data: AppData, date: ISODate, id: PersonId, code: CodeName): void {
   const day = (data.cells[date] ??= {});
-  day[id] = pinned ? { code, pinned } : { code };
+  day[id] = { code };
 }
 
 /** Stores `code` for person `id` on every date from `from` to `to`, both included. */
@@ -30,9 +30,8 @@ function putRange(
   to: ISODate,
   id: PersonId,
   code: CodeName,
-  pinned = false,
 ): void {
-  for (let date = from; date <= to; date = addDays(date, 1)) put(data, date, id, code, pinned);
+  for (let date = from; date <= to; date = addDays(date, 1)) put(data, date, id, code);
 }
 
 /** Stores a strip of codes separated by spaces, `-` for none, for person `id` from `from` on. */

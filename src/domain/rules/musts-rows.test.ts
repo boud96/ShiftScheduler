@@ -91,7 +91,6 @@ const jan = (d: number) => j.first + d - 1;
 const fresh = (): PersonStats => ({
   hours: 0,
   twelve: 0,
-  claimedTwelve: 0,
   nights: 0,
   weekend: 0,
   perShift: [0, 0, 0, 0, 0],

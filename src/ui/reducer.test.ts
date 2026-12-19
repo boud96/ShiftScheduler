@@ -51,14 +51,14 @@ describe('setCell', () => {
       type: 'setCell',
       date: '2027-01-04',
       personId: 'p1',
-      cell: { code: 'R1', pinned: true },
+      cell: { code: 'R1' },
     });
-    expect(cellOf(next, '2027-01-04', 'p1')).toEqual({ code: 'R1', pinned: true });
+    expect(cellOf(next, '2027-01-04', 'p1')).toEqual({ code: 'R1' });
     expect(cellOf(next, '2027-01-04', 'p2')).toEqual({ code: 'R2' });
   });
 
   it('replaces whatever the cell held', () => {
-    const data = plan(['2027-01-04', 'p1', { code: 'R1', pinned: true }]);
+    const data = plan(['2027-01-04', 'p1', { code: 'R1' }]);
     const next = reduce(data, {
       type: 'setCell',
       date: '2027-01-04',
@@ -88,45 +88,6 @@ describe('setCell', () => {
       reduce(data, { type: 'setCell', date, personId, cell: null });
     expect(clear('2027-01-04', 'p2')).toBe(data);
     expect(clear('2027-01-06', 'p1')).toBe(data);
-  });
-});
-
-describe('togglePin', () => {
-  const toggle = (data: AppData) =>
-    reduce(data, { type: 'togglePin', date: '2027-01-04', personId: 'p1' });
-
-  it('pins a shift that is not pinned', () => {
-    const next = toggle(plan(['2027-01-04', 'p1', { code: 'R1' }]));
-    expect(cellOf(next, '2027-01-04', 'p1')).toStrictEqual({ code: 'R1', pinned: true });
-  });
-
-  it('unpins a pinned shift, leaving no pinned key', () => {
-    const next = toggle(plan(['2027-01-04', 'p1', { code: 'R1', pinned: true }]));
-    expect(cellOf(next, '2027-01-04', 'p1')).toStrictEqual({ code: 'R1' });
-  });
-
-  it('toggles each of the seven shifts', () => {
-    for (const code of ['R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12'] as const) {
-      const pinned = toggle(plan(['2027-01-04', 'p1', { code }]));
-      expect(cellOf(pinned, '2027-01-04', 'p1')).toStrictEqual({ code, pinned: true });
-    }
-  });
-
-  it('ignores a cell holding x', () => {
-    const data = plan(['2027-01-04', 'p1', { code: 'x' }]);
-    expect(toggle(data)).toBe(data);
-  });
-
-  it('ignores each absence', () => {
-    for (const code of ['DOV', 'MD', 'OP', 'NEM'] as const) {
-      const data = plan(['2027-01-04', 'p1', { code }]);
-      expect(toggle(data)).toBe(data);
-    }
-  });
-
-  it('ignores a day on which the person has no cell', () => {
-    const data = plan(['2027-01-04', 'p2', { code: 'R1' }]);
-    expect(toggle(data)).toBe(data);
   });
 });
 
@@ -174,9 +135,9 @@ describe('setDoctor', () => {
   });
 
   it('stores the note beside the cell of the day and does not touch it', () => {
-    const data = plan(['2027-01-04', 'p1', { code: 'R1', pinned: true }]);
+    const data = plan(['2027-01-04', 'p1', { code: 'R1' }]);
     const next = set(data, '2027-01-04', 'p1', NOTE);
-    expect(cellOf(next, '2027-01-04', 'p1')).toStrictEqual({ code: 'R1', pinned: true });
+    expect(cellOf(next, '2027-01-04', 'p1')).toStrictEqual({ code: 'R1' });
     expect(next.doctor['2027-01-04'].p1).toStrictEqual(NOTE);
     // And the cell goes with setCell alone: a note stays when the cell is cleared.
     const clear: Action = { type: 'setCell', date: '2027-01-04', personId: 'p1', cell: null };
@@ -220,7 +181,7 @@ describe('setDoctor', () => {
 });
 
 describe('applyPaste', () => {
-  it('stores the cells of the plan: shifts pinned, x and absences plain', () => {
+  it('stores the cells of the plan: a shift, x and an absence, each as its code alone', () => {
     const next = reduce(plan(), {
       type: 'applyPaste',
       plan: {
@@ -233,12 +194,12 @@ describe('applyPaste', () => {
         namesColumn: false,
       },
     });
-    expect(cellOf(next, '2027-01-04', 'p1')).toStrictEqual({ code: 'R1', pinned: true });
+    expect(cellOf(next, '2027-01-04', 'p1')).toStrictEqual({ code: 'R1' });
     expect(cellOf(next, '2027-01-04', 'p2')).toStrictEqual({ code: 'x' });
   });
 
   it("stores the doctor's notes of the plan in the step of its cells, beside them", () => {
-    const data = plan(['2027-01-04', 'p1', { code: 'O', pinned: true }]);
+    const data = plan(['2027-01-04', 'p1', { code: 'O' }]);
     const next = reduce(data, {
       type: 'applyPaste',
       plan: {
@@ -251,8 +212,8 @@ describe('applyPaste', () => {
         namesColumn: false,
       },
     });
-    expect(cellOf(next, '2027-01-04', 'p1')).toStrictEqual({ code: 'O', pinned: true });
-    expect(cellOf(next, '2027-01-04', 'p2')).toStrictEqual({ code: 'R1', pinned: true });
+    expect(cellOf(next, '2027-01-04', 'p1')).toStrictEqual({ code: 'O' });
+    expect(cellOf(next, '2027-01-04', 'p2')).toStrictEqual({ code: 'R1' });
     expect(next.doctor).toStrictEqual({
       '2027-01-04': { p1: { from: 480, to: 720 } },
       '2027-01-05': { p2: { from: 510, to: 720 } },
@@ -306,11 +267,11 @@ describe('applyGenerated', () => {
 
   const person = (data: AppData, id: PersonId) => data.people.find((p) => p.id === id) as Person;
 
-  // A request, an absence, a pin, and the last day of December (which is no part of the month).
+  // A request, two absences, and the last day of December (which is no part of the month).
   const start = plan(
     ['2027-01-01', 'p1', { code: 'x' }],
     ['2027-01-04', 'p2', { code: 'DOV' }],
-    ['2027-01-05', 'p3', { code: 'R2', pinned: true }],
+    ['2027-01-05', 'p3', { code: 'OP' }],
     ['2026-12-31', 'p4', { code: 'N' }],
     ['2027-02-02', 'p1', { code: 'R1' }],
   );
@@ -333,7 +294,7 @@ describe('applyGenerated', () => {
     expect(cellOf(next, '2027-01-09', 'p5')).toStrictEqual({ code: 'R12' });
     expect(cellOf(next, '2027-01-01', 'p1')).toStrictEqual({ code: 'x' });
     expect(cellOf(next, '2027-01-04', 'p2')).toStrictEqual({ code: 'DOV' });
-    expect(cellOf(next, '2027-01-05', 'p3')).toStrictEqual({ code: 'R2', pinned: true });
+    expect(cellOf(next, '2027-01-05', 'p3')).toStrictEqual({ code: 'OP' });
     expect(cellOf(next, '2026-12-31', 'p4')).toStrictEqual({ code: 'N' });
     expect(cellOf(next, '2027-02-02', 'p1')).toStrictEqual({ code: 'R1' });
     expect(next.months[MONTH]).toStrictEqual({
@@ -373,12 +334,12 @@ describe('applyGenerated', () => {
       ['p6', '2027-01-13', Code.R1],
       ['p6', '2027-01-14', Code.R1],
     );
-    // Meanwhile the team lead pins one cell, asks for x on another and fills a third.
+    // Meanwhile the team lead enters an absence, asks for x on another cell and fills a third.
     let edited = reduce(start, {
       type: 'setCell',
       date: '2027-01-12',
       personId: 'p6',
-      cell: { code: 'O', pinned: true },
+      cell: { code: 'NEM' },
     });
     edited = reduce(edited, {
       type: 'setCell',
@@ -393,12 +354,12 @@ describe('applyGenerated', () => {
       cell: { code: 'MD' },
     });
     const next = apply(edited, grid, rows);
-    expect(cellOf(next, '2027-01-12', 'p6')).toStrictEqual({ code: 'O', pinned: true });
+    expect(cellOf(next, '2027-01-12', 'p6')).toStrictEqual({ code: 'NEM' });
     expect(cellOf(next, '2027-01-13', 'p6')).toStrictEqual({ code: 'x' });
     expect(cellOf(next, '2027-01-14', 'p6')).toStrictEqual({ code: 'MD' });
   });
 
-  it('does not bring back an x, an absence or a pin that was cleared during the run', () => {
+  it('does not bring back an x or an absence that was cleared during the run', () => {
     const grid = buildMonthGrid(start, MONTH);
     const rows = generated(grid, ['p5', '2027-01-09', Code.R12]);
     // The rows of the run still hold what was fixed when it began.
@@ -407,7 +368,7 @@ describe('applyGenerated', () => {
     expect([held('p1', '2027-01-01'), held('p2', '2027-01-04'), held('p3', '2027-01-05')]).toEqual([
       Code.X,
       Code.DOV,
-      Code.R2,
+      Code.OP,
     ]);
 
     // Meanwhile the team lead clears all three.
@@ -431,7 +392,7 @@ describe('applyGenerated', () => {
       type: 'setCell',
       date: '2027-01-01',
       personId: 'p1',
-      cell: { code: 'R2' }, // an unpinned shift, so a free cell now, where the run holds the x
+      cell: { code: 'R2' }, // a shift is a free cell, where the run holds the x
     });
     const next = apply(edited, grid, rows);
     expect(cellOf(next, '2027-01-01', 'p1')).toStrictEqual({ code: 'R2' });
@@ -514,14 +475,14 @@ describe('applyGenerated', () => {
   it('leaves a person who was not in the run exactly as they are', () => {
     const grid = buildMonthGrid(start, MONTH);
     const rows = generated(grid, ['p3', '2027-01-07', Code.R2]);
-    // Meanwhile a person joins, and a cell is filled in for them, its pin switched off.
+    // Meanwhile a person joins, and a cell is filled in for them.
     const edited = edit(
       start,
       { type: 'addPerson', id: 'p9' },
-      { type: 'setCell', date: '2027-01-12', personId: 'p9', cell: { code: 'O', pinned: false } },
+      { type: 'setCell', date: '2027-01-12', personId: 'p9', cell: { code: 'O' } },
     );
     const next = apply(edited, grid, rows);
-    expect(cellOf(next, '2027-01-12', 'p9')).toStrictEqual({ code: 'O', pinned: false });
+    expect(cellOf(next, '2027-01-12', 'p9')).toStrictEqual({ code: 'O' });
     expect(cellOf(next, '2027-01-07', 'p3')).toStrictEqual({ code: 'R2' }); // the run lands
   });
 

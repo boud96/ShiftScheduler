@@ -30,7 +30,6 @@ describe('PersonStats', () => {
     expect(persons[0]).toEqual({
       hours: 3 * 11.5 + 5 * 7.5,
       twelve: 3,
-      claimedTwelve: 0, // nothing is pinned
       nights: 2, // N12 and N
       weekend: 2, // R12 on Sat 2 and Sun 3 Jan
       perShift: [1, 1, 1, 1, 1], // R1, R2, O20, O, N
@@ -49,16 +48,6 @@ describe('PersonStats', () => {
       nights: 0,
     });
     expect(persons[0].perShift).toEqual([0, 0, 0, 0, 0]);
-  });
-  it('counts the claimed holiday shifts of the month, not those of the tail or empty cells', () => {
-    // Fri 25 Dec 2026 (in the tail) and Fri 1 Jan are holidays, and a shift is pinned on both
-    const k = ctxFor('2027-01', [{ pinned: { '2026-12-25': 'R12', '2027-01-01': 'N12' } }]);
-    expect(k.people[0].claimed[0]).toBe(1); // the context claims the tail day as well
-    expect(run(k, rowsOf(k, ['N12 R12'], ['R12'])).persons[0])
-      .toMatchObject({ twelve: 2, claimedTwelve: 1 }); // Sat 2 Jan is no holiday
-    // the claim stands on the shift in the row: with 1 Jan empty there is nothing to count
-    expect(run(k, rowsOf(k, ['- R12'], ['R12'])).persons[0])
-      .toMatchObject({ twelve: 1, claimedTwelve: 0 });
   });
   it('credits the hours of each code from the settings', () => {
     const shifts = { ...defaultSettings().shifts, R1: { start: 360, end: 840, hours: 8.25 } };

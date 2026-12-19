@@ -2,7 +2,6 @@ import { MINUTES_PER_DAY, TAIL_DAYS, addDays, monthDays, tailDays } from './cale
 import type { DayInfo } from './calendar';
 import { Code, codeFromName, isAbsence, isShift, nameOf } from './codes';
 import type { CodeInt } from './codes';
-import { isClaimed } from './history';
 import { effectiveWeights } from './rules/weights';
 import type {
   AppData,
@@ -31,11 +30,6 @@ export interface EnginePerson {
   fpd: number;
   /** 1 on each day of `MonthContext.days` on which the person is in the team, 0 on the others. */
   active: Uint8Array;
-  /**
-   * 1 on each day of `MonthContext.days` on which the person has a claimed holiday shift (see
-   * `isClaimed`: a pinned R12 or N12 on a public holiday), 0 on the others.
-   */
-  claimed: Uint8Array;
   /**
    * The code stored for the person on day 1 of the next month, the day after the last of
    * `MonthContext.days`. It is read only and no cell of the rows: the rules that pair a day with
@@ -132,8 +126,7 @@ function membersOf(data: AppData, days: DayInfo[]): Member[] {
  * Builds the engine's view of a month from the stored data. The context shares `settings`, and each
  * person's `prefs`, with `data`, so it must not be edited.
  *
- * A cell is fixed when it is a day of the previous month, holds x or an absence, is a pinned shift,
- * or lies on a day on which the person is not in the team. Whatever is stored on such a day stays
+ * A cell is fixed when it is a day of the previous month, holds x or an absence, or lies on a day on which the person is not in the team. Whatever is stored on such a day stays
  * in the row.
  *
  * What is stored for a person on day 1 of the next month goes to `EnginePerson.nextDay`, outside
@@ -141,8 +134,8 @@ function membersOf(data: AppData, days: DayInfo[]): Member[] {
  * before the tail only the end of the person's last shift is kept (`EnginePerson.restBefore`),
  * for the weekly rest.
  *
- * Beside the rows, each person carries what the rules need to know of them: their FPD, the days
- * of their claimed holiday shifts, and the end of their last shift before the tail.
+ * Beside the rows, each person carries what the rules need to know of them: their FPD and the end
+ * of their last shift before the tail.
  */
 export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
   const { settings } = data;
@@ -159,7 +152,6 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
   for (const { person, active } of membersOf(data, days)) {
     const row = new Uint8Array(days.length);
     const locked = new Uint8Array(days.length);
-    const claimed = new Uint8Array(days.length);
     let weekdays = 0;
     days.forEach((day, i) => {
       const cell = data.cells[day.date]?.[person.id];
@@ -170,11 +162,9 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
         !day.inMonth ||
         !inTeam ||
         code === Code.X ||
-        isAbsence(code) ||
-        (isShift(code) && cell?.pinned === true)
+        isAbsence(code)
           ? 1
           : 0;
-      claimed[i] = isClaimed(cell, day) ? 1 : 0;
       if (day.inMonth && inTeam && day.weekday < 5) weekdays++;
     });
     const next = activeOn(person, dayAfter) ? data.cells[dayAfter]?.[person.id] : undefined;
@@ -183,7 +173,6 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
       prefs: person.prefs,
       fpd: weekdays * settings.fpdHoursPerWeekday + (adjustments?.[person.id] ?? 0),
       active,
-      claimed,
       nextDay: codeFromName(next?.code ?? '') ?? Code.EMPTY,
       restBefore: lastShiftEnd(data, person.id, weekBefore, settings),
     });
@@ -208,7 +197,7 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
 
 /**
  * Stores `rows` in a copy of `data`: every month cell that is not fixed gets the code in `rows`,
- * a shift without a pin and an empty cell as no cell at all. `rows` and `fixed` come from
+ * a shift as `{ code }` and an empty cell as no cell at all. `rows` and `fixed` come from
  * `buildMonthGrid(data, month)`, with `rows` changed since. The input is not modified.
  */
 export function applyRows(

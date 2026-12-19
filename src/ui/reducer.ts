@@ -30,8 +30,6 @@ export type Action =
    * is refused.
    */
   | { type: 'setDoctor'; date: ISODate; personId: PersonId; note: DoctorNote | null }
-  /** Pins a shift, or unpins a pinned one. Any other cell is left as it is. */
-  | { type: 'togglePin'; date: ISODate; personId: PersonId }
   /** Stores a paste: the cells and the doctor's notes of the plan, in this one step. */
   | { type: 'applyPaste'; plan: PastePlan }
   | {
@@ -121,15 +119,6 @@ function setDoctor(
   return doctor === data.doctor ? data : { ...data, doctor };
 }
 
-function togglePin(data: AppData, date: ISODate, personId: PersonId): AppData {
-  const cell = data.cells[date]?.[personId];
-  const code = cell === undefined ? null : codeFromName(cell.code);
-  if (cell === undefined || code === null || !isShift(code)) return data;
-  const wasPinned = cell.pinned === true;
-  const toggled: StoredCell = wasPinned ? { code: cell.code } : { ...cell, pinned: true };
-  return setCell(data, date, personId, toggled);
-}
-
 /**
  * Stores a month found by a run that started some time ago. The rows and the fixed cells of the run
  * are matched to people by id against the grid as it is now, so a person added, removed or moved
@@ -199,8 +188,8 @@ function movePerson(data: AppData, personId: PersonId, delta: -1 | 1): AppData {
 }
 
 /**
- * The data after the action. The input is not modified. An action that has nothing to do (a pin on
- * a cell holding x, a person who is not there) gives the same data back, so that a caller can tell
+ * The data after the action. The input is not modified. An action that has nothing to do (a person who
+ * is not there) gives the same data back, so that a caller can tell
  * by identity.
  */
 export function reduce(data: AppData, a: Action): AppData {
@@ -211,8 +200,6 @@ export function reduce(data: AppData, a: Action): AppData {
       return setCell(data, a.date, a.personId, a.cell);
     case 'setDoctor':
       return setDoctor(data, a.date, a.personId, a.note);
-    case 'togglePin':
-      return togglePin(data, a.date, a.personId);
     case 'applyPaste':
       return applyPaste(data, a.plan);
     case 'applyGenerated':

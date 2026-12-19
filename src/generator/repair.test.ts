@@ -18,7 +18,7 @@ const MONDAY: ISODate = '2027-01-18';
 
 /** A person of a test month: their codes, from the first of the days they are in the team. */
 interface Member {
-  /** Codes separated by spaces, `-` for an empty cell; a shift with `!` after it is pinned. */
+  /** Codes separated by spaces, `-` for an empty cell; a shift with `!` after it is fixed. */
   strip: string;
   /** The first day of the strip; the person is in the team from it to its last day. */
   from?: ISODate;
@@ -32,6 +32,7 @@ interface Member {
 function month(members: Member[]): MonthGrid {
   const data = newAppData();
   data.settings.minWeekendShifts = 0;
+  const fixedCells: Array<[number, ISODate]> = [];
   for (const shift of Object.values(data.settings.coverage)) shift.min = 0;
   data.people = members.map(({ strip, from = MONDAY }, k) => {
     const person = newPerson(`p${k + 1}`, `Operátor ${k + 1}`);
@@ -40,23 +41,29 @@ function month(members: Member[]): MonthGrid {
     person.activeTo = addDays(from, codes.length - 1);
     codes.forEach((token, i) => {
       if (token === '-') return;
-      const pinned = token.endsWith('!');
-      const code = (pinned ? token.slice(0, -1) : token) as CodeName;
-      (data.cells[addDays(from, i)] ??= {})[person.id] = pinned ? { code, pinned } : { code };
+      const fixed = token.endsWith('!');
+      const code = (fixed ? token.slice(0, -1) : token) as CodeName;
+      (data.cells[addDays(from, i)] ??= {})[person.id] = { code };
+      if (fixed) fixedCells.push([k, addDays(from, i)]);
     });
     return person;
   });
-  return buildMonthGrid(data, '2027-01');
+  const grid = buildMonthGrid(data, '2027-01');
+  // A cell marked `!` is fixed in the grid: no move changes it.
+  for (const [p, date] of fixedCells) {
+    grid.fixed[p][grid.ctx.days.findIndex((day) => day.date === date)] = 1;
+  }
+  return grid;
 }
 
 /** Tuesday 19 January 2027. */
 const TUESDAY: ISODate = '2027-01-19';
 
-/** p1 works R2 from Monday to Thursday, pinned, and Friday is free: 30 h of 37,5 h. */
+/** p1 works R2 from Monday to Thursday, fixed, and Friday is free: 30 h of 37,5 h. */
 const freeSlot = () => month([{ strip: 'R2! R2! R2! R2! -' }]);
 
 /**
- * p1 works O, pinned, on Monday and from Wednesday to Friday: 30 h of 37,5 h. On Tuesday, R1 and R2
+ * p1 works O, fixed, on Monday and from Wednesday to Friday: 30 h of 37,5 h. On Tuesday, R1 and R2
  * would leave too little rest after Monday's O, and N before Wednesday's, and p2 and p3 hold the
  * day's O and O20, which have room for one each. p2 (Tuesday to Sunday, 30 h) and p3 (Tuesday,
  * 7,5 h) are at their FPD, so the shift p1 takes from one of them must be made up.
@@ -73,7 +80,7 @@ const chain = () =>
  * night leaves 12 h of rest on Tuesday, and a night there leaves too little before Wednesday's O:
  * no shift fits p1's free day, and nobody else works it. p2, in the team on Monday only, works R2
  * that day. Once p1 and p2 swap their Monday shifts, p1's R2 ends at 16:00, and Tuesday has room
- * for a shift. `p1` and `p2` are their strips, for the same month with a shift pinned.
+ * for a shift. `p1` and `p2` are their strips, for the same month with a shift fixed.
  */
 const trade = (p1 = 'N - O O O', p2 = 'R2') => month([{ strip: p1 }, { strip: p2 }]);
 
@@ -126,7 +133,7 @@ describe('repairHours', () => {
     const st = stateOf(g);
     const before = st.snapshot();
     const day = dayOf(g, TUESDAY);
-    // no shift of p1's own fits, and with p1's other shifts pinned there is no trade to make
+    // no shift of p1's own fits, and with p1's other shifts fixed there is no trade to make
     for (const code of WEEKDAY_CODES) {
       expect(breaksHardMust(st, { kind: 'set', p: 0, d: day, code }), `${code}`).toBe(true);
     }
@@ -203,7 +210,7 @@ describe('repairHours', () => {
   });
 
   it('never changes a fixed cell', () => {
-    // The month of the trade above, with p2's R2 pinned, and then with p1's night: the trade that
+    // The month of the trade above, with p2's R2 fixed, and then with p1's night: the trade that
     // would bring p1 up to FPD would change a cell that is fixed.
     for (const [p1, p2] of [
       ['N - O O O', 'R2!'],

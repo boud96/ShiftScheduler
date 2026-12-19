@@ -30,15 +30,6 @@ describe('ctxFor', () => {
     expect(c.people[1].fpd).toBe(5 * 7.5);
     expect(c.people[2].prefs.notes).toBe('');
   });
-  it('pins the shifts of a patch, and a pinned 12-hour shift on a holiday is claimed', () => {
-    // Fri 1 Jan 2027 is a public holiday, Sat 2 Jan is not
-    const c = ctxFor('2027-01', [
-      { pinned: { '2027-01-01': 'R12', '2027-01-02': 'R12', '2027-01-04': 'R1' } },
-      {},
-    ]);
-    expect(Array.from(c.people[0].claimed.subarray(c.first, c.first + 5))).toEqual([1, 0, 0, 0, 0]);
-    expect(c.people[1].claimed.every((x) => x === 0)).toBe(true);
-  });
   it('stores the code of a patch on day 1 of the next month, also past the end of a year', () => {
     const c = ctxFor('2027-02', [{ nextDay: 'x' }, {}, { nextDay: 'R1' }]);
     expect(c.people.map((p) => p.nextDay)).toEqual([Code.X, Code.EMPTY, Code.R1]);

@@ -46,7 +46,7 @@ describe('generator core', () => {
     const { data, month } = scenario('jan2027');
     data.cells['2027-02-01'] = {
       A: { code: 'R1' }, B: { code: 'N' }, C: { code: 'x' }, D: { code: 'DOV' },
-      E: { code: 'x' }, F: { code: 'O' }, G: { code: 'R2', pinned: true }, H: { code: 'N' },
+      E: { code: 'x' }, F: { code: 'O' }, G: { code: 'R2' }, H: { code: 'N' },
     };
     const g = buildMonthGrid(data, month);
     const st = new SearchState(g.ctx, g.rows, g.fixed);
@@ -79,8 +79,9 @@ describe('generator core', () => {
   });
   it('never changes fixed cells', async () => {
     const d = newAppData(); d.people = syntheticTeam();
-    d.cells['2027-01-05'] = { A: { code: 'DOV' } }; d.cells['2027-01-06'] = { B: { code: 'O', pinned: true } };
+    d.cells['2027-01-05'] = { A: { code: 'DOV' } }; d.cells['2027-01-06'] = { B: { code: 'O' } };
     const g = buildMonthGrid(d, '2027-01');
+    g.fixed[1][7 + 5] = 1; // B's O of the 6th is fixed in the grid
     const r = await search(g.ctx, g.rows, g.fixed, { seed: 1, maxIterations: 20000 });
     for (let p = 0; p < g.rows.length; p++) for (let i = 0; i < g.rows[p].length; i++)
       if (g.fixed[p][i]) expect(r.rows[p][i]).toBe(g.rows[p][i]);
@@ -91,10 +92,11 @@ describe('generator core', () => {
     const b = await search(g.ctx, g.rows, g.fixed, { seed: 3, maxIterations: 20000 });
     expect(a.rows).toEqual(b.rows);
   });
-  it('keeps pins that break a must, and still finishes', async () => {
+  it('keeps fixed cells that break a must, and still finishes', async () => {
     const d = newAppData(); d.people = syntheticTeam();
-    d.cells['2027-01-07'] = { C: { code: 'O', pinned: true } }; d.cells['2027-01-08'] = { C: { code: 'R1', pinned: true } };
+    d.cells['2027-01-07'] = { C: { code: 'O' } }; d.cells['2027-01-08'] = { C: { code: 'R1' } };
     const g = buildMonthGrid(d, '2027-01');
+    g.fixed[2][7 + 6] = 1; g.fixed[2][7 + 7] = 1; // C's O of the 7th and R1 of the 8th are fixed
     const r = await search(g.ctx, g.rows, g.fixed, { seed: 1, maxIterations: 20000 });
     expect([r.rows[2][7 + 6], r.rows[2][7 + 7]]).toEqual([Code.O, Code.R1]);
     expect(evaluateMonth(g.ctx, r.rows, true).findings.filter((f) => f.rule === 'M2')).toHaveLength(1);
@@ -114,11 +116,11 @@ describe('generator limits', () => {
     );
 
   it('leaves a gap rather than break a must', () => {
-    // Wed 13 Jan: everyone but H has x, and after H's pinned night of the 12th only another night
+    // Wed 13 Jan: everyone but H has x, and after H's fixed night of the 12th only another night
     // leaves H 12 h of rest.
     const d = newAppData();
     d.people = syntheticTeam();
-    d.cells['2027-01-12'] = { H: { code: 'N', pinned: true } };
+    d.cells['2027-01-12'] = { H: { code: 'N' } };
     d.cells['2027-01-13'] = {
       A: { code: 'x' },
       B: { code: 'x' },
@@ -129,6 +131,7 @@ describe('generator limits', () => {
       G: { code: 'x' },
     };
     const g = buildMonthGrid(d, '2027-01');
+    g.fixed[7][7 + 11] = 1; // H's night of the 12th
     const st = new SearchState(g.ctx, g.rows, g.fixed);
     construct(st, mulberry32(1));
 

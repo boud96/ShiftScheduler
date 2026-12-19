@@ -53,14 +53,11 @@ interface TotalsProps {
  * The totals of a person: hours against FPD, overtime, 12-hour shifts, nights, each shift. The
  * hours are red when they are below FPD: the finding of that (M6) names no day, so it marks no
  * cell, and this figure is where it shows. It is below as M6 judges it, not by a rounding error.
- * A claimed holiday shift is extra, so with any the 12h figure is the other 12-hour shifts plus
- * the claimed ones, `3+1`, and its title says what the extra ones are.
  */
 function Totals({ id, stats, fpd }: TotalsProps) {
   const { totals } = MONTH_SCREEN;
   const shifts = WEEKDAY_CODES.map((code, k) => `${CODE_NAMES[code]} ${stats.perShift[k]}`);
   const below = isBelowFpd({ fpd }, stats.hours);
-  const claimed = stats.claimedTwelve;
   return (
     <td className="month-totals" data-testid={`totals-${id}`}>
       <div className="month-totals-grid">
@@ -68,9 +65,7 @@ function Totals({ id, stats, fpd }: TotalsProps) {
           {`${fmtH(stats.hours)} / ${fmtH(fpd)}`}
         </span>{' '}
         <span title={totals.overtime}>{fmtH(stats.hours - fpd)}</span>{' '}
-        <span title={claimed > 0 ? totals.twelveClaimed(claimed) : totals.twelve}>
-          {claimed > 0 ? `${stats.twelve - claimed}+${claimed}` : stats.twelve}
-        </span>{' '}
+        <span title={totals.twelve}>{stats.twelve}</span>{' '}
         <span title={totals.nights}>{stats.nights}</span>{' '}
         <small className="month-totals-shifts">{shifts.join(' · ')}</small>
       </div>
@@ -83,9 +78,7 @@ interface GridProps {
   evaluation: MonthEval;
   /** The name of each person of `grid`, in its order. */
   names: readonly string[];
-  /** What is stored: a pin is not part of the grid's rows. */
-  cells: AppData['cells'];
-  /** The doctor's notes: a note sits beside a cell and is not part of the grid's rows either. */
+  /** The doctor's notes: a note sits beside a cell and is not part of the grid's rows. */
   doctor: AppData['doctor'];
   marks: Marks;
   /** The selected cell, and whether its menu is open. */
@@ -107,7 +100,7 @@ interface GridProps {
  * each day. The name cell of a person holds a button that copies their row.
  */
 export function Grid(props: GridProps) {
-  const { grid, evaluation, names, cells, doctor, marks, selected, menuOpen } = props;
+  const { grid, evaluation, names, doctor, marks, selected, menuOpen } = props;
   const { onCell, onChoose, onCloseMenu, onCopyRow } = props;
   const { ctx } = grid;
   const problems = problemsOf(evaluation.findings);
@@ -126,7 +119,6 @@ export function Grid(props: GridProps) {
     const day = ctx.days[i];
     const personId = grid.personIds[p];
     const code = grid.rows[p][i];
-    const pinned = isShift(code) && cells[day.date]?.[personId]?.pinned === true;
     const here = isSelected(personId, day.date);
     const open = here && menuOpen;
     const id = cellId(p, i);
@@ -157,7 +149,6 @@ export function Grid(props: GridProps) {
           onClick={() => onCell({ personId, date: day.date })}
         >
           {code === Code.EMPTY ? null : CODE_NAMES[code]}
-          {pinned && <span className="month-pin">{MONTH_SCREEN.pinned}</span>}
           {note !== undefined && (
             <span className="month-doctor-marker">{MONTH_SCREEN.doctor.marker}</span>
           )}
@@ -167,7 +158,6 @@ export function Grid(props: GridProps) {
             anchor={anchor}
             label={name}
             dayType={day.dayType}
-            pin={isShift(code) ? (pinned ? 'unpin' : 'pin') : null}
             doctor={note ?? null}
             onChoose={onChoose}
             onClose={closeMenu}
