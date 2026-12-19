@@ -568,7 +568,9 @@ h1 {
   margin-left: auto;
 }
 
-/* The grid: a box that scrolls, with the names kept at the left and the totals at the right. */
+/* The grid: a box that scrolls, with the names kept at the left and the totals at the right. A
+   scroll padding keeps a cell that takes the focus out from under those two columns: Grid.tsx
+   sets it (`useStickyPadding`), for it measures them. */
 
 .month-grid-scroll {
   overflow: auto;

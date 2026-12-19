@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FocusEvent, MouseEvent } from 'react';
+import type { FocusEvent, MouseEvent, RefObject } from 'react';
 import type { DayInfo } from '../../domain/calendar';
 import { shiftOf } from '../../domain/cell';
 import { CODE_NAMES, Code } from '../../domain/codes';
@@ -77,6 +77,36 @@ function marker(className: string, text: { marker: string; markerName: string })
 const COUNT_CODES = [Code.R1, Code.R2, Code.O20, Code.O, Code.N, Code.R12, Code.N12].map(
   (code) => CODE_NAMES[code],
 );
+
+/**
+ * Keeps a cell that takes the focus out from under the names and the totals, which stick to the
+ * sides of the grid's scroll box over the cells: the box gets a scroll padding at its start and its
+ * end, and a browser scrolls a focused cell into the space between the two. Each padding is its
+ * column and one day wider. Chromium leaves a cell that is partly in that space where it is, so
+ * with a padding of the column alone a cell could stay half under it. With the day more, a cell
+ * that is partly in the space lies clear of the column, and one wholly outside it is scrolled in.
+ *
+ * The widths are measured, and measured again as they change: a long name, the counts folded
+ * away, another font. jsdom has no layout and no ResizeObserver, so it gets no padding; every
+ * browser the page supports has both.
+ */
+function useStickyPadding(scroller: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const box = scroller.current;
+    const names = box?.querySelector<HTMLElement>('thead .month-person');
+    const totals = box?.querySelector<HTMLElement>('thead .month-totals');
+    const day = box?.querySelector<HTMLElement>('thead .month-day');
+    if (!box || !names || !totals || !day || typeof ResizeObserver === 'undefined') return;
+    const width = (column: HTMLElement) => Math.ceil(column.getBoundingClientRect().width);
+    const columns = [names, totals, day];
+    const observer = new ResizeObserver(() => {
+      const [start, end, more] = columns.map(width);
+      box.style.scrollPaddingInline = `${start + more}px ${end + more}px`;
+    });
+    for (const column of columns) observer.observe(column, { box: 'border-box' });
+    return () => observer.disconnect();
+  }, [scroller]);
+}
 
 /** The id of the label of the counts, which names the button that folds them. */
 const COUNTS_LABEL = 'month-counts-label';
@@ -345,8 +375,10 @@ export function Grid(props: GridProps) {
     );
   };
   const [countsFolded, setCountsFolded] = useRemembered(FOLD_KEYS.counts);
+  const scroller = useRef<HTMLDivElement>(null);
+  useStickyPadding(scroller);
   return (
-    <div className="month-grid-scroll">
+    <div className="month-grid-scroll" ref={scroller}>
       <table className="month-grid">
         <thead>
           <tr>
