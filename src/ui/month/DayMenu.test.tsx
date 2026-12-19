@@ -196,8 +196,9 @@ describe("the day menu's radios", () => {
     const data = needsR1();
     data.settings.dayTypeOverrides = { [SATURDAY]: 'weekday' };
     renderMonth(data);
-    // As jsdom computes the names: the weekday, the day, and the name of the mark of a switch.
-    expect(head(SATURDAY)).toHaveAccessibleName('so 9typ dne změněn');
+    // The weekday, the day, and the name of the mark of a switch. A browser puts a space before the
+    // mark's name, and jsdom does not.
+    expect(head(SATURDAY)).toHaveAccessibleName(/^so 9 ?typ dne změněn$/);
     expect(head(MONDAY)).toHaveAccessibleName('po 4');
   });
 });
