@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
@@ -138,7 +138,8 @@ it('keeps a note on an empty cell, shows it on pointing and on focus, and keeps 
   await userEvent.type(screen.getByRole('textbox', { name: 'Poznámka' }), 'Výměna s B');
   await userEvent.click(button('Uložit poznámku'));
   expect(stored(MONDAY, 'A')).toEqual({ note: 'Výměna s B' });
-  expect(cell('A', MONDAY)).toHaveAccessibleDescription('Výměna s B');
+  // The note is the description, and the title with the person and the day is still told.
+  expect(cell('A', MONDAY)).toHaveAccessibleDescription('Operátor A · 4. 1. Výměna s B');
   expect(within(cell('A', MONDAY)).getByRole('img', { name: 'poznámka' })).toHaveTextContent('!');
   // The menu gave the focus back to the cell, so its note shows; the focus leaving hides it.
   expect(screen.getByRole('tooltip')).toHaveTextContent('Výměna s B');
@@ -213,4 +214,33 @@ it.each([
   await userEvent.unhover(cell('A', MONDAY));
   await userEvent.hover(cell('A', MONDAY));
   expect(screen.getByRole('tooltip')).toHaveTextContent('Výměna s B');
+});
+
+// The keyboard paths of the three forms: where the focus goes, Escape, and Tab past the last control.
+it.each([
+  ['Přesčas…', () => screen.getByLabelText('od', { exact: true }), 'Uložit přesčas'],
+  ['Home office…', () => button('Celá směna'), '2. polovina'],
+  ['Poznámka…', () => screen.getByRole('textbox', { name: 'Poznámka' }), 'Uložit poznámku'],
+])('%s: takes the focus, closes on Escape, and on Tab past its last control', async (name, first, last) => {
+  renderMonth(withCode('R1'));
+  await choose('A', MONDAY, name);
+  expect(first()).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(cell('A', MONDAY)).toHaveFocus();
+
+  await choose('A', MONDAY, name);
+  act(() => button(last).focus());
+  await userEvent.tab();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(cell('A', MONDAY)).toHaveFocus();
+});
+
+it('Home office…: the focus goes to the stored part', async () => {
+  const data = plan(1);
+  (data.cells[MONDAY] ??= {}).A = { code: 'R1', homeOffice: 'first' };
+  renderMonth(data);
+  await choose('A', MONDAY, 'Home office…');
+  expect(button('1. polovina')).toHaveFocus();
+  expect(button('1. polovina')).toHaveAttribute('aria-pressed', 'true');
 });

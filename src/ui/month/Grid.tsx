@@ -98,7 +98,7 @@ function Totals({ id, stats, fpd, folded }: TotalsProps) {
   const below = isBelowFpd({ fpd }, stats.hours);
   return (
     <td className="month-totals" data-testid={`totals-${id}`}>
-      <div className={classes('month-totals-grid', folded && 'folded')}>
+      <div className={'month-totals-grid'}>
         <span title={totals.hours} className={classes(below && 'below-fpd')}>
           {`${fmtH(stats.hours)} / ${fmtH(fpd)}`}
         </span>{' '}
@@ -202,6 +202,8 @@ export function Grid(props: GridProps) {
     const stored = cells[day.date]?.[personId];
     const text = stored?.note;
     const tipId = `note-${personId}-${day.date}`;
+    const listens = text !== undefined || here;
+    const titleId = `title-${personId}-${day.date}`;
     const overtime = stored?.overtime;
     const homeOffice = stored?.homeOffice;
     const tip = [pointed, focused].find((t) => t?.id === tipId) ?? null;
@@ -232,12 +234,18 @@ export function Grid(props: GridProps) {
             marks.picked.has(id) && 'flagged',
             here && 'selected',
           )}
-          aria-describedby={text === undefined ? undefined : tipId}
+          // With a note, the cell is described by it, and that would take the place of the title:
+          // the title's text goes first, so that the person and the day are still told.
+          aria-describedby={text === undefined ? undefined : `${titleId} ${tipId}`}
           onClick={() => onCell({ personId, date: day.date })}
-          onMouseEnter={(e) => setPointed(tipAt(e, tipId))}
-          onMouseLeave={() => setPointed(null)}
-          onFocus={(e) => setFocused(tipAt(e, tipId))}
-          onBlur={() => setFocused(null)}
+          // Only a cell with a note has a window to show: no other cell sets state, which would
+          // draw the whole grid again for each cell that the pointer crosses. The selected cell
+          // listens too: it takes the focus back as a menu closes, and that is the moment that
+          // its note has just been stored, so the render that shows it has not happened yet.
+          onMouseEnter={listens ? (e) => setPointed(tipAt(e, tipId)) : undefined}
+          onMouseLeave={listens ? () => setPointed(null) : undefined}
+          onFocus={listens ? (e) => setFocused(tipAt(e, tipId)) : undefined}
+          onBlur={listens ? () => setFocused(null) : undefined}
         >
           {code === Code.EMPTY ? null : CODE_NAMES[code]}
           {text !== undefined && marker('note-marker', MONTH_SCREEN.note)}
@@ -245,6 +253,7 @@ export function Grid(props: GridProps) {
           {note !== undefined && marker('month-doctor-marker', MONTH_SCREEN.doctor)}
           {homeOffice !== undefined && marker('homeoffice-marker', MONTH_SCREEN.homeOffice)}
         </button>
+        {text !== undefined && <span id={titleId} hidden>{title}</span>}
         {text !== undefined && (
           <div
             id={tipId}
@@ -292,7 +301,7 @@ export function Grid(props: GridProps) {
               </th>
             ))}
             <th scope="col" className="month-totals">
-              <div className={classes('month-totals-grid', countsFolded && 'folded')}>
+              <div className={'month-totals-grid'}>
                 <span>{totals.hours}</span> <span>{totals.overtime}</span>
                 <span className="month-totals-counts-head">
                   {/* The code of each count, over its column: a title reaches neither a keyboard nor a touch screen. */}
@@ -309,7 +318,7 @@ export function Grid(props: GridProps) {
                       folded={countsFolded}
                       onToggle={() => setCountsFolded(!countsFolded)}
                       labelId={COUNTS_LABEL}
-                      controls={grid.personIds.map(countsId).join(' ')}
+                      controls={countsFolded ? undefined : grid.personIds.map(countsId).join(' ')}
                     />
                   </span>
                 </span>

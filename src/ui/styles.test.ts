@@ -128,3 +128,61 @@ describe('the palettes of the style sheet', () => {
     expect(variables(declarations(SYSTEM_DARK))).toEqual(variables(declarations(LIGHT)));
   });
 });
+
+// The contrast of the colours that the grid is made of, in each palette: WCAG's 4.5:1 for text, and
+// 3:1 for large text (18 px, or 14 px in bold). Every text on the grid is small, 9 px in the
+// corner markers and about 12 px in the cells, so 4.5:1 is what applies. The browser walk of
+// tests/e2e/dark-mode.spec.ts measures the dark theme as the browser draws it; this reads the
+// palettes, so that the light theme is held to the same bar.
+
+/** The red, green and blue of `#rrggbb` or `#rgb`. */
+function rgb(hex: string): [number, number, number] {
+  const digits = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex)?.[1];
+  if (digits === undefined) throw new Error(`Not a colour of three or six digits: "${hex}"`);
+  const full = digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits;
+  return [0, 2, 4].map((k) => parseInt(full.slice(k, k + 2), 16)) as [number, number, number];
+}
+
+/** WCAG's relative luminance of a colour. */
+function luminanceOf(hex: string): number {
+  const [r, g, b] = rgb(hex).map((value) => {
+    const s = value / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG's contrast ratio of two colours. */
+function contrast(a: string, b: string): number {
+  const [light, dark] = [luminanceOf(a), luminanceOf(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+/** The pairs of text and background of the grid: [text variable, background variable, ratio needed]. */
+const GRID_PAIRS: [string, string, number][] = [
+  ...['r1', 'r2', 'o20', 'o', 'n', 'r12', 'absence', 'nem', 'op'].map(
+    (code): [string, string, number] => ['--text', `--code-${code}`, 4.5],
+  ),
+  ['--code-n12-text', '--code-n12', 4.5],
+  ['--code-x', '--surface', 4.5],
+  ['--code-x', '--weekend', 4.5],
+  // The L, P and HO markers on --accent-strong, and the red ! on --must.
+  ['--on-accent', '--accent-strong', 4.5],
+  ['--on-accent', '--must', 4.5],
+  // The note's window, and the button that folds a part of the screen.
+  ['--text', '--raised', 4.5],
+  ['--muted', '--surface', 4.5],
+  ['--muted', '--bg', 4.5],
+];
+
+describe.each([
+  ['light', LIGHT],
+  ['dark', CHOSEN_DARK],
+])('the contrast of the grid in the %s palette', (_, pattern) => {
+  const palette = declarations(pattern);
+  it.each(GRID_PAIRS)('of %s on %s is at least %s:1', (text, background, needed) => {
+    expect(palette[text], text).toBeDefined();
+    expect(palette[background], background).toBeDefined();
+    expect(contrast(palette[text], palette[background])).toBeGreaterThanOrEqual(needed);
+  });
+});

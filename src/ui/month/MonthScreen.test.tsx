@@ -1301,25 +1301,9 @@ describe('the totals of a person', () => {
     const a = within(screen.getByTestId('totals-A'));
     expect(a.getByTitle('Hodiny / FPD')).toHaveTextContent('143 / 157,5');
     expect(a.getByTitle('Přesčas')).toHaveTextContent('-14,5');
-    expect(COUNTS.map((c) => a.getByTitle(c).textContent)).toEqual([
-      '1',
-      '2',
-      '3',
-      '4',
-      '5',
-      '1',
-      '1',
-    ]);
+    expect(COUNTS.map((c) => a.getByTitle(c).textContent)).toEqual(['1', '2', '3', '4', '5', '1', '1']);
     const b = within(screen.getByTestId('totals-B'));
-    expect(COUNTS.map((c) => b.getByTitle(c).textContent)).toEqual([
-      '0',
-      '0',
-      '0',
-      '0',
-      '0',
-      '0',
-      '0',
-    ]);
+    expect(COUNTS.map((c) => b.getByTitle(c).textContent)).toEqual(['0', '0', '0', '0', '0', '0', '0']);
   });
 
   it('count each shift of a person in seven columns, in the order of the menu', () => {
@@ -1335,15 +1319,7 @@ describe('the totals of a person', () => {
     }
     renderMonth(data);
     const totals = within(screen.getByTestId('totals-A'));
-    expect(COUNTS.map((c) => totals.getByTitle(c).textContent)).toEqual([
-      '2',
-      '0',
-      '0',
-      '0',
-      '1',
-      '1',
-      '1',
-    ]);
+    expect(COUNTS.map((c) => totals.getByTitle(c).textContent)).toEqual(['2', '0', '0', '0', '1', '1', '1']);
     expect(totals.queryByTitle('12h') ?? totals.queryByTitle('Noci')).toBeNull();
   });
 
@@ -1419,15 +1395,11 @@ describe('the totals of a person', () => {
 
   describe('mark the hours in red when they are below FPD', () => {
     /** The hours of person `id`: the `Hodiny / FPD` figure of the totals. */
-    const hours = (id: PersonId) =>
-      within(screen.getByTestId(`totals-${id}`)).getByTitle('Hodiny / FPD');
+    const hours = (id: PersonId) => within(screen.getByTestId(`totals-${id}`)).getByTitle('Hodiny / FPD');
 
     it('and only then: not at the FPD, not above it', () => {
       const data = plan(3);
-      data.months['2027-01'] = {
-        status: 'draft',
-        hoursAdjust: { A: -150, B: -150, C: -150 },
-      }; // FPD 7,5 h
+      data.months['2027-01'] = { status: 'draft', hoursAdjust: { A: -150, B: -150, C: -150 } }; // FPD 7,5 h
       put(data, MONDAY, 'A', 'R1'); // 7,5 h: the FPD exactly
       put(data, MONDAY, 'B', 'R1');
       put(data, '2027-01-05', 'B', 'R2'); // 15 h: over it

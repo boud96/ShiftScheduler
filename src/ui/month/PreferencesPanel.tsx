@@ -37,7 +37,7 @@ export function PreferencesPanel({ people }: PreferencesPanelProps) {
           folded={folded}
           onToggle={() => setFolded(!folded)}
           labelId={headingId}
-          controls={listId}
+          controls={folded ? undefined : listId}
         />
       </div>
       {!folded && (

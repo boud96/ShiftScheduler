@@ -1,11 +1,21 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MockInstance } from 'vitest';
 import { FOLD_KEYS, useRemembered } from './remembered';
 
+// A warning from React would end up in the output: the tests fail on it.
+let errors: MockInstance;
+
+beforeEach(() => {
+  errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+
 afterEach(() => {
+  const calls = [...errors.mock.calls];
   vi.restoreAllMocks();
   localStorage.clear();
+  expect(calls).toEqual([]);
 });
 
 describe('useRemembered', () => {

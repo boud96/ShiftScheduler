@@ -131,7 +131,7 @@ export function ChecksPanel({ checks, picked, onPick }: ChecksPanelProps) {
           folded={folded}
           onToggle={() => setFolded(!folded)}
           labelId={headingId}
-          controls={listId}
+          controls={folded || checks.length === 0 ? undefined : listId}
         />
       </div>
       {!folded && checks.length > 0 && (

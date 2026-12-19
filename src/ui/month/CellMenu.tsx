@@ -87,10 +87,11 @@ interface CellMenuProps {
  * The menu of a cell: every code, whatever the day, then `Lékař…`, the absences and x, and
  * `Poznámka…` (and `Přesčas…` and `Home office…` on a shift), and `Vymazat`, in groups with a
  * separator between. `Lékař…`, `Přesčas…`, `Home office…` and `Poznámka…` swap the list for their
- * form (`DoctorForm`, `OvertimeForm`, `HomeOfficeForm`, `NoteForm`). It sits next to the cell, in the window, so that
- * the scrolling box of the grid does not cut it off, and it closes where the page would rather not
- * have it: on Escape and Tab, on a click outside it, and when the page is resized, or scrolled so
- * that its cell moves; the form of the note also when the focus goes to another element. The focus
+ * form (`DoctorForm`, `OvertimeForm`, `HomeOfficeForm`, `NoteForm`), which is put beside the cell
+ * again as it appears (`onResize`). It sits next to the cell, in the window, so that the scrolling
+ * box of the grid does not cut it off, and it closes where the page would rather not have it: on
+ * Escape and Tab, on a click outside it, and when the page is resized, or scrolled so that its
+ * cell moves; a form also when the focus goes to another element. The focus
  * goes into it, and the arrow keys move it. It does not store anything: it says what was chosen.
  */
 export function CellMenu(props: CellMenuProps) {

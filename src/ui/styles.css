@@ -53,7 +53,7 @@
   --code-absence: #c6efce;
   --code-nem: #d9d9d9;
   --code-op: #ccc0da;
-  --code-x: #6b7280;
+  --code-x: #5f6b7a;
 
   /* A day on which a person is not in the team: grey text on grey stripes. */
   --inactive-text: #8b95a1;
@@ -782,14 +782,16 @@ h1 {
   outline-offset: 1px;
 }
 
-/* A cell with a doctor's note: a small L in the corner, readable on every colour of a cell. */
+/* A cell with a doctor's note: a small L in the corner, readable on every colour of a cell. The
+   markers are 9 px high and sit in the corners, above and below the line of the code, so that
+   four of them cover no letter of it, even in N12, the widest. */
 .month-doctor-marker {
   position: absolute;
-  bottom: 1px;
+  bottom: 0;
   left: 1px;
-  padding: 0 2px;
-  font-size: 9px;
-  line-height: 11px;
+  padding: 0 1px;
+  font-size: 8px;
+  line-height: 9px;
   color: var(--on-accent);
   background: var(--accent-strong);
   border-radius: 2px;
@@ -801,28 +803,28 @@ h1 {
 .overtime-marker,
 .homeoffice-marker {
   position: absolute;
-  padding: 0 2px;
-  font-size: 9px;
-  line-height: 11px;
+  padding: 0 1px;
+  font-size: 8px;
+  line-height: 9px;
   color: var(--on-accent);
   border-radius: 2px;
 }
 
 .note-marker {
-  top: 1px;
+  top: 0;
   left: 1px;
   background: var(--must);
 }
 
 .overtime-marker {
-  top: 1px;
+  top: 0;
   right: 1px;
   background: var(--accent-strong);
 }
 
 .homeoffice-marker {
   right: 1px;
-  bottom: 1px;
+  bottom: 0;
   background: var(--accent-strong);
 }
 
