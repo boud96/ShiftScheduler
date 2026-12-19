@@ -101,7 +101,7 @@ describe('DayStats and evaluateDay', () => {
 });
 
 describe('evaluatePerson', () => {
-  it('uses the preferences, the FPD and the active days of person p', () => {
+  it('uses the FPD and the active days of person p', () => {
     const t = ctxFor('2027-02', [{}, {}, { activeFrom: '2027-02-15' }]);
     const row = rowsOf(t, ['N', 'N', 'N'])[0];
     const findingsOf = (p: number) => {

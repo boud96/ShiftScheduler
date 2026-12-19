@@ -81,13 +81,13 @@ interface CellMenuProps {
 }
 
 /**
- * The menu of a cell: the codes that its day takes, the absences and x, `Lékař…`, and `Vymazat`. `Lékař…` swaps the list for the form of the doctor's note
- * (two times, `Uložit lékaře`, and `Odebrat lékaře` for a cell that has a note). It sits next to
- * the cell, in the window, so that the scrolling box of the grid does not cut it off, and it
- * closes where the page would rather not have it: on Escape and Tab, on a click outside it, and
- * when the page is resized, or scrolled so that its cell moves; the form of the note also when the
- * focus goes to another element. The focus goes into it, and the arrow keys move it. It does not
- * store anything: it says what was chosen.
+ * The menu of a cell: the codes that its day takes, the absences and x, `Lékař…`, and `Vymazat`.
+ * `Lékař…` swaps the list for the form of the doctor's note (two times, `Uložit lékaře`, and
+ * `Odebrat lékaře` for a cell that has a note). It sits next to the cell, in the window, so that
+ * the scrolling box of the grid does not cut it off, and it closes where the page would rather not
+ * have it: on Escape and Tab, on a click outside it, and when the page is resized, or scrolled so
+ * that its cell moves; the form of the note also when the focus goes to another element. The focus
+ * goes into it, and the arrow keys move it. It does not store anything: it says what was chosen.
  */
 export function CellMenu(props: CellMenuProps) {
   const { anchor, label, dayType, doctor, onChoose, onClose } = props;

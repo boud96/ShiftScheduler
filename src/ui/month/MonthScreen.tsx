@@ -3,7 +3,7 @@ import { copyText } from '../../clipboard/copy';
 import { personRowTsv } from '../../clipboard/tsv';
 import type { PastePlan } from '../../clipboard/tsv';
 import { addMonths, fpdForMonth, weekdayCount } from '../../domain/calendar';
-import { isShift, nameOf } from '../../domain/codes';
+import { nameOf } from '../../domain/codes';
 import type { CodeInt } from '../../domain/codes';
 import { buildMonthGrid } from '../../domain/context';
 import type { MonthGrid } from '../../domain/context';
@@ -14,7 +14,7 @@ import type { AppData, CodeName, MonthKey, PersonId, StoredCell } from '../../do
 import { useApp } from '../store';
 import { MONTH_NAMES, MONTH_SCREEN } from '../text';
 import type { MenuChoice } from './CellMenu';
-import { ChecksPanel, checksOf, countMusts, marksOf } from './ChecksPanel';
+import { ChecksPanel, checksOf, marksOf } from './ChecksPanel';
 import type { Check } from './ChecksPanel';
 import { Grid } from './Grid';
 import type { CellRef } from './Grid';

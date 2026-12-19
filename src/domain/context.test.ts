@@ -74,7 +74,6 @@ describe('buildMonthGrid in detail', () => {
     expect(ctx.weights.W4b).toBe(BASE_WEIGHTS.W4b * 4); // level 5 counts four times
     expect(g.personIds).toEqual(data.people.map((p) => p.id));
     expect(ctx.people.map((p) => p.id)).toEqual(g.personIds);
-    expect(ctx.people[2].prefs).toEqual(data.people[2].prefs);
     expect(g.rows).toHaveLength(8);
     expect(g.fixed).toHaveLength(8);
     expect([...g.rows, ...g.fixed].every((r) => r.length === 38)).toBe(true);

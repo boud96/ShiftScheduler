@@ -11,8 +11,8 @@ import type { Move } from './moves';
  *
  * It caches the score and the stats of each person and of each day of the month. `tryMove` writes
  * the cells of a move and evaluates again only the people and the days whose cells it changed.
- * After it, `commit` keeps the move or `revert` undoes it. The score is never accumulated from deltas:
- * it is the sum of the cached parts, added up in the order in which `evaluateMonth` adds them, so
+ * After it, `commit` keeps the move or `revert` undoes it. The score is never accumulated from
+ * deltas: it is the sum of the cached parts, added up in the order in which `evaluateMonth` adds them, so
  * it equals a full evaluation of the rows however many moves have been made.
  *
  * A move is checked before anything is written: one that would change a fixed cell or a day of

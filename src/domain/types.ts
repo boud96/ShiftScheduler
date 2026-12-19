@@ -74,8 +74,7 @@ export interface DoctorNote {
 
 /**
  * The record of a month that the app planned: written when the month is generated
- * (`applyGenerated`), and kept when it is closed. A month counts in the fairness history only with
- * one (`historyCounts`), so a month filled in by hand or pasted, which has none, does not count.
+ * (`applyGenerated`), and kept when it is closed.
  */
 export interface MonthMeta {
   status: 'draft' | 'closed';

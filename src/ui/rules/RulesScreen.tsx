@@ -25,8 +25,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 /**
  * The rules that the team lead can change: the numbers of the musts and of the generator, and how
  * much each wish matters. The checks of the Měsíc tab and the generator read what is chosen here.
- * Nothing is checked across the fields, so the target of 12-hour shifts may be above the maximum;
- * the checks and the generator cope with that.
  */
 export function RulesScreen() {
   const { data, dispatch } = useApp();

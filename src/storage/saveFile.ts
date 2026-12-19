@@ -130,7 +130,7 @@ function without(given: Json, names: readonly string[]): Json {
   return Object.fromEntries(Object.entries(given).filter(([key]) => !names.includes(key)));
 }
 
-/** The cells with the code of each alone: a pin, which Phase 2 deleted, is dropped as a file opens. */
+/** The cells with the code of each alone: a pin, which Phase 2 deleted, is dropped on opening. */
 function withoutPins(cells: AppData['cells']): AppData['cells'] {
   return Object.fromEntries(
     Object.entries(cells).map(([date, day]) => [

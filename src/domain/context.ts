@@ -9,7 +9,6 @@ import type {
   MonthKey,
   Person,
   PersonId,
-  Preferences,
   Settings,
   ShiftName,
   WishId,
@@ -25,7 +24,6 @@ export const REST_LOOK_BACK_DAYS = 7;
 /** One person as the rule engine sees them in a month. */
 export interface EnginePerson {
   id: PersonId;
-  prefs: Preferences;
   /** The hours to reach: active Mon-Fri days times the daily hours, plus the month's adjustment. */
   fpd: number;
   /** 1 on each day of `MonthContext.days` on which the person is in the team, 0 on the others. */
@@ -123,11 +121,11 @@ function membersOf(data: AppData, days: DayInfo[]): Member[] {
 }
 
 /**
- * Builds the engine's view of a month from the stored data. The context shares `settings`, and each
- * person's `prefs`, with `data`, so it must not be edited.
+ * Builds the engine's view of a month from the stored data. The context shares `settings` with
+ * `data`, so it must not be edited.
  *
- * A cell is fixed when it is a day of the previous month, holds x or an absence, or lies on a day on which the person is not in the team. Whatever is stored on such a day stays
- * in the row.
+ * A cell is fixed when it is a day of the previous month, holds x or an absence, or lies on a day
+ * on which the person is not in the team. Whatever is stored on such a day stays in the row.
  *
  * What is stored for a person on day 1 of the next month goes to `EnginePerson.nextDay`, outside
  * the rows: the month's last day is judged against it, and no move can change it. Of the week
@@ -170,7 +168,6 @@ export function buildMonthGrid(data: AppData, month: MonthKey): MonthGrid {
     const next = activeOn(person, dayAfter) ? data.cells[dayAfter]?.[person.id] : undefined;
     people.push({
       id: person.id,
-      prefs: person.prefs,
       fpd: weekdays * settings.fpdHoursPerWeekday + (adjustments?.[person.id] ?? 0),
       active,
       nextDay: codeFromName(next?.code ?? '') ?? Code.EMPTY,

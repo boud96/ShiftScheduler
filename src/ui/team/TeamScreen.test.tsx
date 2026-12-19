@@ -10,7 +10,6 @@ import { memoryStorage } from '../../storage/adapter';
 import { syntheticTeam } from '../../test/team';
 import { inProcessRunner } from '../../worker/runner';
 import { App } from '../App';
-import { MonthScreen } from '../month/MonthScreen';
 import { AppProvider, useApp } from '../store';
 import { TeamScreen } from './TeamScreen';
 
@@ -74,11 +73,6 @@ const optionsOf = (box: HTMLSelectElement) => Array.from(box.options, (option) =
 async function enter(box: HTMLElement, text: string) {
   await userEvent.clear(box);
   await userEvent.type(box, text);
-}
-
-/** Puts a whole text into a box at once, as a paste does: no number on the way is stored. */
-function paste(box: HTMLElement, text: string) {
-  fireEvent.change(box, { target: { value: text } });
 }
 
 // --- The brief's tests -----------------------------------------------------------------------

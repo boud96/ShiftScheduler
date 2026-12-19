@@ -9,8 +9,8 @@ import type { PersonStats, Sink } from './types';
 
 /**
  * Counts the month days of `row`, the cells of person `p`, into `stats`. The previous month's tail
- * is not counted. A shift on a day outside the person's time in the team counts like any other. A shift of any code on a Saturday or a Sunday counts in `weekend`, whatever the
- * type of the day.
+ * is not counted. A shift on a day outside the person's time in the team counts like any other. A
+ * shift of any code on a Saturday or a Sunday counts in `weekend`, whatever the type of the day.
  */
 function countMonth(ctx: MonthContext, p: number, row: Uint8Array, stats: PersonStats): void {
   const { days, first } = ctx;

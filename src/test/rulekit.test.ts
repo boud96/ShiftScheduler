@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Code } from '../domain/codes';
-import { defaultSettings, newPerson } from '../domain/defaults';
+import { defaultSettings } from '../domain/defaults';
 import { evaluateMonth } from '../domain/rules/evaluate';
 import type { Finding } from '../domain/rules/types';
 import { BASE_WEIGHTS, HARD, WARNING } from '../domain/rules/weights';
@@ -18,7 +18,6 @@ describe('ctxFor', () => {
     expect(c.people.map((p) => p.id)).toEqual(['p1', 'p2', 'p3']);
     expect(c.people.map((p) => p.fpd)).toEqual([150, 150, 150]);
     expect(c.people.every((p) => p.active.every((a) => a === 1))).toBe(true);
-    expect(c.people[0].prefs).toEqual(newPerson('x', 'x').prefs);
   });
   it('lays each patch over a default person', () => {
     const c = ctxFor('2027-02', [
@@ -26,9 +25,7 @@ describe('ctxFor', () => {
       { activeFrom: '2027-02-15', activeTo: '2027-02-21' }, // Mon 15 - Sun 21
       {},
     ]);
-    expect(c.people[0].prefs).toEqual({ ...newPerson('x', 'x').prefs, notes: 'Pozn.' });
     expect(c.people[1].fpd).toBe(5 * 7.5);
-    expect(c.people[2].prefs.notes).toBe('');
   });
   it('stores the code of a patch on day 1 of the next month, also past the end of a year', () => {
     const c = ctxFor('2027-02', [{ nextDay: 'x' }, {}, { nextDay: 'R1' }]);

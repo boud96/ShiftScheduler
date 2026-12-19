@@ -251,7 +251,7 @@ describe('where a paste starts', () => {
     expect(stored('2026-12-30', 'B')).toStrictEqual({ code: 'N' });
     expect(stored('2026-12-31', 'B')).toStrictEqual({ code: 'R1' });
     expect(stored('2027-01-01', 'B')).toStrictEqual({ code: 'x' });
-    expect(cell('B', '2026-12-30')).toHaveTextContent('N');
+    expect(cell('B', '2026-12-30')).toHaveTextContent(/^N$/);
   });
 
   it('is the first person of the month grid, who may not be the first of the team', async () => {
@@ -611,8 +611,8 @@ describe('what Použít stores', () => {
     await open();
     await paste('O\tR1'); // 8 h of rest between them: rule M2
     await userEvent.click(apply());
-    expect(cell('C', '2027-01-06')).toHaveTextContent('O');
-    expect(cell('C', '2027-01-07')).toHaveTextContent('R1');
+    expect(cell('C', '2027-01-06')).toHaveTextContent(/^O$/);
+    expect(cell('C', '2027-01-07')).toHaveTextContent(/^R1$/);
     expect(screen.getByText(/Operátor C · 6\. 1\.: R1 hned po O: zkrácený odpočinek 8 h/)).toBeVisible();
     expect(screen.getByTestId('totals-C')).toHaveTextContent('15 / 0');
   });
@@ -977,7 +977,7 @@ describe('in the page', () => {
     );
     await userEvent.paste('R2');
     await userEvent.click(panel.getByRole('button', { name: 'Použít' }));
-    expect(panel.getByTestId('cell-B-2026-12-08')).toHaveTextContent('R2');
+    expect(panel.getByTestId('cell-B-2026-12-08')).toHaveTextContent(/^R2$/);
     expect(stored('2026-12-08', 'B')).toStrictEqual({ code: 'R2' });
   });
 

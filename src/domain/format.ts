@@ -14,20 +14,6 @@ export function days(n: number): string {
   return `${n} ${plural(n, 'den', 'dny', 'dní')}`;
 }
 
-/**
- * A number of 12-hour shifts with the Czech plural: 1 dvanáctihodinová směna, 2-4 dvanáctihodinové
- * směny, 0 and 5 or more dvanáctihodinových směn.
- */
-export function twelveShifts(n: number): string {
-  const one = 'dvanáctihodinová směna';
-  return `${n} ${plural(n, one, 'dvanáctihodinové směny', 'dvanáctihodinových směn')}`;
-}
-
-/** A number of nights with the Czech plural: 1 noční, 2-4 noční, 0 and 5 or more nočních. */
-export function nightShifts(n: number): string {
-  return `${n} ${plural(n, 'noční', 'noční', 'nočních')}`;
-}
-
 /** A date `YYYY-MM-DD` as the Czech `D. M.`: `2027-01-04` gives `4. 1.`. */
 export function shortDate(date: string): string {
   return `${Number(date.slice(8, 10))}. ${Number(date.slice(5, 7))}.`;

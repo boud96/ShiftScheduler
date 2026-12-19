@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import type { DayInfo } from '../../domain/calendar';
-import { CODE_NAMES, Code, WEEKDAY_CODES, isShift } from '../../domain/codes';
-import type { MonthContext, MonthGrid } from '../../domain/context';
+import { CODE_NAMES, Code, WEEKDAY_CODES } from '../../domain/codes';
+import type { MonthGrid } from '../../domain/context';
 import { clock, fmtH, shortDate } from '../../domain/format';
 import type { MonthEval } from '../../domain/rules/evaluate';
 import { isBelowFpd } from '../../domain/rules/personMusts';

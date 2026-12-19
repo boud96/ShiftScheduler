@@ -24,8 +24,7 @@ const EXCHANGE_MAX = 2;
 /**
  * A change is a gain only if it lowers the score by more than this share of the score (of 1, for
  * a score below 1). The score is a sum of parts that binary floating point does not all hold
- * exactly: W7 and W9 divide by the number of people or of weekdays, and the hours and the FPD
- * come from the settings. So months of the same score can come out apart in the last places of
+ * exactly: the hours and the FPD come from the settings. So months of the same score can come out apart in the last places of
  * their sums, by some 1e-14 of the score at most, and a change that gains less than this gains
  * only rounding. Any gain the rules can make, in hours below FPD or in units of a wish, is many
  * orders larger.
@@ -252,8 +251,7 @@ class Pass {
  *
  * The annealing finds a free shift for someone below FPD by itself. What it misses is the shift
  * behind a valley: in a tight month every free day of the person may be blocked by a must that
- * costs HARD (a run of days, the days off after one, the rest between shifts, the 12-hour
- * maximum), and only a trade that keeps their number of shifts unblocks one. Each step of it
+ * costs HARD (a run of days, the days off after one, the rest between shifts), and only a trade that keeps their number of shifts unblocks one. Each step of it
  * costs far more than any wish, so the annealing never crosses. For person A, the changes are:
  *
  * - a shift of A's own on a day A is free and empty (`set`), in each code that fits the day;

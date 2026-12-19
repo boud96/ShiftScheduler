@@ -41,8 +41,8 @@ describe('days in a row and weekly rest', () => {
     // R1 Mon 4 to Fri 8, R12 Sat 9, Sun 10 and Mon 11 off, R1 Tue 12
     expect(rowMusts('- - - | R1 R1 R1 R1 R1 R12 - | - R1')).toEqual([]);
   });
-  it('six days then one day off breaks M10', () => {
-    // R1 Mon 4 to Sat 9 (on a Saturday also M8's business), Sun 10 off, R1 Mon 11
+  it('six days then one day off is an M10 warning', () => {
+    // R1 Mon 4 to Sat 9, Sun 10 off, R1 Mon 11
     expect(found('M10', '- - - | R1 R1 R1 R1 R1 R1 - | R1')).toHaveLength(1);
   });
   it('seven days breaks M9', () => {

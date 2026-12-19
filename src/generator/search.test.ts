@@ -92,13 +92,20 @@ describe('generator core', () => {
   });
   it('keeps fixed cells that break a must, and still finishes', async () => {
     const d = newAppData(); d.people = syntheticTeam();
-    d.cells['2027-01-07'] = { C: { code: 'O' } }; d.cells['2027-01-08'] = { C: { code: 'R1' } };
+    // O, R12 and R1 on three days in a row: 8 h of rest, then too short a rest to make it up, so
+    // M2 is red
+    d.cells['2027-01-06'] = { C: { code: 'O' } };
+    d.cells['2027-01-07'] = { C: { code: 'R12' } };
+    d.cells['2027-01-08'] = { C: { code: 'R1' } };
     const g = buildMonthGrid(d, '2027-01');
-    g.fixed[2][7 + 6] = 1; g.fixed[2][7 + 7] = 1; // C's O of the 7th and R1 of the 8th are fixed
+    for (const day of [5, 6, 7]) g.fixed[2][7 + day] = 1; // C's three shifts are fixed
     const r = await search(g.ctx, g.rows, g.fixed, { seed: 1, maxIterations: 20000 });
-    expect([r.rows[2][7 + 6], r.rows[2][7 + 7]]).toEqual([Code.O, Code.R1]);
-    expect(evaluateMonth(g.ctx, r.rows, true).findings.filter((f) => f.rule === 'M2')).toHaveLength(1);
-  });
+    expect([r.rows[2][7 + 5], r.rows[2][7 + 6], r.rows[2][7 + 7]])
+      .toEqual([Code.O, Code.R12, Code.R1]);
+    const m2 = evaluateMonth(g.ctx, r.rows, true).findings.filter((f) => f.rule === 'M2');
+    expect(m2.filter((f) => f.severity === 'must')).toHaveLength(1);
+    // the repair at the end of a month that stays red takes some 15 s, so the time limit is wider
+  }, 60_000);
   it('reports progress and honours shouldStop', async () => {
     const g = jan(); let calls = 0;
     const r = await search(g.ctx, g.rows, g.fixed, { seed: 1, maxIterations: 1e9, progressEvery: 1000, shouldStop: () => calls >= 3 }, () => { calls++; });

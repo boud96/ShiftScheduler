@@ -1448,11 +1448,12 @@ describe('the totals of a person', () => {
     });
   });
 
-  it('shows the 12h figure as the count of the 12-hour shifts, holidays included', () => {
+  it('shows the 12h figure as the count of the 12-hour shifts, holidays included', async () => {
     const data = plan(2);
-    put(data, '2027-01-01', 'A', 'R12'); // New Year's Day, a holiday, counts like any other day
     for (const date of ['2027-01-02', '2027-01-03']) put(data, date, 'A', 'N12');
     renderMonth(data);
+    // New Year's Day, a holiday: a shift entered by hand counts like any other day
+    await choose('A', '2027-01-01', 'R12');
     const totals = within(screen.getByTestId('totals-A'));
     expect(totals.getByTitle('12h')).toHaveTextContent(/^3$/);
     expect(totals.queryByText(/\+/)).toBeNull();
@@ -1574,7 +1575,7 @@ describe('Kontrola', () => {
     expect(screen.getByRole('heading', { name: 'Kontrola' })).toBeInTheDocument();
   });
 
-  it('sums up the musts and the warnings', () => { // Task 2's fixture, renamed
+  it('sums up the musts and the warnings', () => {
     renderMonth(oneMustOneWarning());
     expect(checks().getByText('Musí: 1 · Upozornění: 1')).toBeInTheDocument();
   });

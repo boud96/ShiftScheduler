@@ -1,4 +1,3 @@
-import { codeFromName, isShift } from '../domain/codes';
 import { applyRows, buildMonthGrid } from '../domain/context';
 import { newPerson } from '../domain/defaults';
 import { isDoctorNote } from '../domain/doctorNote';
@@ -188,9 +187,8 @@ function movePerson(data: AppData, personId: PersonId, delta: -1 | 1): AppData {
 }
 
 /**
- * The data after the action. The input is not modified. An action that has nothing to do (a person who
- * is not there) gives the same data back, so that a caller can tell
- * by identity.
+ * The data after the action. The input is not modified. An action that has nothing to do (a person
+ * who is not there) gives the same data back, so that a caller can tell by identity.
  */
 export function reduce(data: AppData, a: Action): AppData {
   switch (a.type) {

@@ -1,5 +1,5 @@
 import { addDays, monthDays, tailDays } from '../domain/calendar';
-import { codeFromName, isShift, nameOf } from '../domain/codes';
+import { codeFromName, nameOf } from '../domain/codes';
 import { buildMonthGrid } from '../domain/context';
 import { isDoctorNote } from '../domain/doctorNote';
 import { clock } from '../domain/format';
@@ -10,7 +10,6 @@ import type {
   ISODate,
   MonthKey,
   PersonId,
-  StoredCell,
 } from '../domain/types';
 
 /**
@@ -61,7 +60,7 @@ export function formatDoctor(note: DoctorNote): string {
 
 /**
  * One person's month as a row to paste into Excel: the code of each day, x and absences included,
- * or nothing on an empty day, separated by tabs. Pinned or not, a shift is just its name. A day
+ * or nothing on an empty day, separated by tabs. A shift is just its name. A day
  * with a doctor's note and no code gives the note instead (`L 8-12`, see `formatDoctor`). A cell in
  * Excel holds one thing and a code comes first, so that the sheet shows the x and the absences; the
  * note of a day that has a code stays in the app.
