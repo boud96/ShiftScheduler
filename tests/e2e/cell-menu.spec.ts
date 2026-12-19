@@ -53,10 +53,10 @@ test('Lékař for a whole day makes the code L with its hours, and for a part a 
   await cell('2027-01-04').click();
   await page.getByRole('menuitem', { name: 'Lékař…' }).click();
   await page.getByRole('radio', { name: 'Celý den' }).check();
-  await page.getByLabel('Hodiny').fill('4');
+  await page.getByLabel('Hodiny').fill('4,5');
   await page.getByRole('button', { name: 'Uložit lékaře' }).click();
   await expect(cell('2027-01-04')).toHaveAttribute('data-code', 'L');
-  await expect(cell('2027-01-04')).toHaveAttribute('title', /lékař 4 h$/);
+  await expect(cell('2027-01-04')).toHaveAttribute('title', /lékař 4,5 h$/);
 
   await cell('2027-01-05').click();
   await page.getByRole('menuitem', { name: 'R1', exact: true }).click();

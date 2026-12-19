@@ -70,7 +70,7 @@ it('stores a whole-day Lékař with its hours in place of a shift, and shows the
   renderMonth(data);
   await openDoctor('A', MONDAY);
   await userEvent.click(radio('Celý den'));
-  expect(hours()).toHaveValue(7.5);
+  expect(hours()).toHaveValue('7,5');
   await userEvent.clear(hours());
   await userEvent.type(hours(), '4');
   await userEvent.click(screen.getByRole('button', { name: 'Uložit lékaře' }));
@@ -94,21 +94,43 @@ it('shows the stored hours of an L in the form', async () => {
   renderMonth(data);
   await openDoctor('A', MONDAY);
   expect(radio('Celý den')).toBeChecked();
-  expect(hours()).toHaveValue(3.25);
+  expect(hours()).toHaveValue('3,25');
   expect(screen.getByRole('button', { name: 'Odebrat lékaře' })).toBeInTheDocument();
 });
 
-it.each(['12.5', '0', '1.1'])('refuses the hours %s, says why, and stores nothing', async (text) => {
+it.each(['12.5', '12,5', '0', '1,1', '1.1', '7,5,5', '7,', ''])('refuses the hours %s, says why, and stores nothing', async (text) => {
+  renderMonth(plan(1));
+  await openDoctor('A', MONDAY);
+  await userEvent.clear(hours());
+  if (text !== '') await userEvent.type(hours(), text);
+  await userEvent.click(screen.getByRole('button', { name: 'Uložit lékaře' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Zadejte hodiny od 0,25 do 12 po 0,25.');
+  expect(stored(MONDAY, 'A')).toBeUndefined();
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  await userEvent.type(hours(), '1'); // a change takes the message away
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it.each([
+  ['7,5', 7.5],
+  ['7.5', 7.5],
+  ['0,5', 0.5],
+  ['1,0', 1],
+  ['0,25', 0.25],
+])('stores the hours %s as %s, whatever language the browser speaks', async (text, value) => {
   renderMonth(plan(1));
   await openDoctor('A', MONDAY);
   await userEvent.clear(hours());
   await userEvent.type(hours(), text);
   await userEvent.click(screen.getByRole('button', { name: 'Uložit lékaře' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('Zadejte hodiny od 0,25 do 12 po 0,25.');
-  expect(stored(MONDAY, 'A')).toBeUndefined();
-  expect(screen.getByRole('dialog')).toBeInTheDocument();
-  await userEvent.clear(hours());
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect(stored(MONDAY, 'A')).toEqual({ code: 'L', hours: value });
+});
+
+it('has a text box for the hours that offers a decimal keypad', async () => {
+  renderMonth(plan(1));
+  await openDoctor('A', MONDAY);
+  expect(hours()).toHaveAttribute('type', 'text');
+  expect(hours()).toHaveAttribute('inputmode', 'decimal');
 });
 
 it('opens on Část směny for a cell with a shift, and on Celý den for one without', async () => {

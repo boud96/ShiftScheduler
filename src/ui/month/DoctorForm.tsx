@@ -1,10 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { ChangeEvent, FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { DOCTOR_HOURS } from '../../domain/cell';
 import { codeFromName, isShift } from '../../domain/codes';
+import { fmtH } from '../../domain/format';
 import type { DoctorNote, StoredCell } from '../../domain/types';
 import { storableNumber } from '../form';
 import { MONTH_SCREEN } from '../text';
+import { leaveOnTab } from './leaveOnTab';
 import { END_OF_DAY, inputTime, minutesOf } from './timeBox';
 
 interface DoctorFormProps {
@@ -40,7 +42,9 @@ function holdsShift(cell: StoredCell | undefined): boolean {
  * `Odebrat lékaře`. It opens on `Část směny` for a cell that holds a shift or has a note, and else
  * on `Celý den`, and the focus goes to the radio that is checked. Hours must be on the steps of
  * `DOCTOR_HOURS`; a note must start before it ends. If what was typed makes neither, the form says
- * why and stores nothing. Enter in a box stores.
+ * why and stores nothing. The hours are a text box, not a number box: a number box reads a comma
+ * by the browser's own language, and a wrong reading stores ten times the hours. A comma and a
+ * point both mean the decimal mark. Enter in a box stores.
  */
 export function DoctorForm(props: DoctorFormProps) {
   const { cell, note, absenceHours, onSaveDay, onSavePart, onRemove, onLeave, onResize } = props;
@@ -51,7 +55,7 @@ export function DoctorForm(props: DoctorFormProps) {
   const toId = useId();
   const checked = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<Mode>(note !== null || holdsShift(cell) ? 'part' : 'day');
-  const [hours, setHours] = useState(String(cell?.code === 'L' ? (cell.hours ?? absenceHours) : absenceHours));
+  const [hours, setHours] = useState(fmtH(cell?.code === 'L' ? (cell.hours ?? absenceHours) : absenceHours));
   const [from, setFrom] = useState(note === null ? '' : inputTime(note.from));
   const [to, setTo] = useState(note === null ? '' : inputTime(note.to));
   /** What is wrong with what was sent, until one of the boxes is changed. */
@@ -75,7 +79,7 @@ export function DoctorForm(props: DoctorFormProps) {
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault(); // first: the page has no form to send anywhere
     if (mode === 'day') {
-      const typedHours = storableNumber(hours, DOCTOR_HOURS.min, DOCTOR_HOURS.max, DOCTOR_HOURS.step);
+      const typedHours = storableNumber(hours.replace(',', '.'), DOCTOR_HOURS.min, DOCTOR_HOURS.max, DOCTOR_HOURS.step);
       if (typedHours === null) setProblem(doctor.hoursRange);
       else onSaveDay(typedHours);
       return;
@@ -88,18 +92,6 @@ export function DoctorForm(props: DoctorFormProps) {
     if (start === null || end === null) setProblem(doctor.missing);
     else if (start >= end) setProblem(doctor.order);
     else onSavePart({ from: start, to: end });
-  };
-
-  // Tab past the last control closes the form and gives the focus to the cell, as Tab does in the
-  // list. The last control is a button, so the focus on it is the place to leave from. Shift+Tab
-  // is the browser's: from the checked radio it goes to the cell, and the move out of the form
-  // closes it (`onDialogBlur`).
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLFormElement>) => {
-    if (e.key !== 'Tab' || e.shiftKey) return;
-    const controls = e.currentTarget.querySelectorAll<HTMLElement>('input, button');
-    if (document.activeElement !== controls[controls.length - 1]) return;
-    e.preventDefault();
-    onLeave();
   };
 
   const radio = (value: Mode, label: string) => (
@@ -120,7 +112,7 @@ export function DoctorForm(props: DoctorFormProps) {
 
   const hasDoctor = note !== null || cell?.code === 'L';
   return (
-    <form className="month-doctor-form" noValidate onSubmit={submit} onKeyDown={onKeyDown}>
+    <form className="month-doctor-form" noValidate onSubmit={submit} onKeyDown={(e) => leaveOnTab(e, onLeave)}>
       <div className="month-doctor-modes">
         {radio('day', doctor.wholeDay)}
         {radio('part', doctor.partDay)}
@@ -130,10 +122,8 @@ export function DoctorForm(props: DoctorFormProps) {
           <label htmlFor={hoursId}>{doctor.hours}</label>
           <input
             id={hoursId}
-            type="number"
-            min={DOCTOR_HOURS.min}
-            max={DOCTOR_HOURS.max}
-            step={DOCTOR_HOURS.step}
+            type="text"
+            inputMode="decimal"
             value={hours}
             onChange={typed(setHours)}
           />
