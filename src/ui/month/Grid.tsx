@@ -2,13 +2,15 @@ import { useRef, useState } from 'react';
 import type { FocusEvent, MouseEvent } from 'react';
 import type { DayInfo } from '../../domain/calendar';
 import { shiftOf } from '../../domain/cell';
-import { CODE_NAMES, Code, WEEKDAY_CODES } from '../../domain/codes';
+import { CODE_NAMES, Code } from '../../domain/codes';
 import type { MonthGrid } from '../../domain/context';
 import { clock, fmtH, shortDate } from '../../domain/format';
 import type { MonthEval } from '../../domain/rules/evaluate';
 import { isBelowFpd } from '../../domain/rules/personMusts';
 import type { Finding, PersonStats } from '../../domain/rules/types';
 import type { AppData, ISODate, PersonId } from '../../domain/types';
+import { FoldButton } from '../FoldButton';
+import { FOLD_KEYS, useRemembered } from '../remembered';
 import { MONTH_SCREEN, WEEKDAY_ABBREVIATIONS } from '../text';
 import { CellMenu } from './CellMenu';
 import type { MenuChoice } from './CellMenu';
@@ -66,31 +68,45 @@ function marker(className: string, text: { marker: string; markerName: string })
   );
 }
 
+/** The id of the label of the counts, which names the button that folds them. */
+const COUNTS_LABEL = 'month-counts-label';
+
+/** The id of the counts of a person: what the button in the head controls, a row each. */
+const countsId = (id: PersonId) => `counts-${id}`;
+
 interface TotalsProps {
   id: PersonId;
   stats: PersonStats;
   fpd: number;
+  /** The seven counts are folded away. */
+  folded: boolean;
 }
 
 /**
- * The totals of a person: hours against FPD, overtime, 12-hour shifts, nights, each shift. The
- * hours are red when they are below FPD: the finding of that (M6) names no day, so it marks no
- * cell, and this figure is where it shows. It is below as M6 judges it, not by a rounding error.
+ * The totals of a person: hours against FPD, overtime, then the count of each shift, which fold
+ * away. The hours are red when they are below FPD: the finding of that (M6) names no day, so it
+ * marks no cell, and this figure is where it shows. It is below as M6 judges it, not by a
+ * rounding error.
  */
-function Totals({ id, stats, fpd }: TotalsProps) {
+function Totals({ id, stats, fpd, folded }: TotalsProps) {
   const { totals } = MONTH_SCREEN;
-  const shifts = WEEKDAY_CODES.map((code, k) => `${CODE_NAMES[code]} ${stats.perShift[k]}`);
   const below = isBelowFpd({ fpd }, stats.hours);
   return (
     <td className="month-totals" data-testid={`totals-${id}`}>
-      <div className="month-totals-grid">
+      <div className={classes('month-totals-grid', folded && 'folded')}>
         <span title={totals.hours} className={classes(below && 'below-fpd')}>
           {`${fmtH(stats.hours)} / ${fmtH(fpd)}`}
         </span>{' '}
         <span title={totals.overtime}>{fmtH(stats.hours - fpd)}</span>{' '}
-        <span title={totals.twelve}>{stats.twelve}</span>{' '}
-        <span title={totals.nights}>{stats.nights}</span>{' '}
-        <small className="month-totals-shifts">{shifts.join(' · ')}</small>
+        {!folded && (
+          <span id={countsId(id)} className="month-totals-counts">
+            {stats.perShift.map((count, k) => (
+              <span key={k} title={CODE_NAMES[Code.R1 + k]}>
+                {count}
+              </span>
+            ))}
+          </span>
+        )}
       </div>
     </td>
   );
@@ -234,6 +250,7 @@ export function Grid(props: GridProps) {
   };
 
   const { totals, copyRow } = MONTH_SCREEN;
+  const [countsFolded, setCountsFolded] = useRemembered(FOLD_KEYS.counts);
   return (
     <div className="month-grid-scroll">
       <table className="month-grid">
@@ -252,9 +269,17 @@ export function Grid(props: GridProps) {
               </th>
             ))}
             <th scope="col" className="month-totals">
-              <div className="month-totals-grid">
-                <span>{totals.hours}</span> <span>{totals.overtime}</span>{' '}
-                <span>{totals.twelve}</span> <span>{totals.nights}</span>
+              <div className={classes('month-totals-grid', countsFolded && 'folded')}>
+                <span>{totals.hours}</span> <span>{totals.overtime}</span>
+                <span className="month-totals-counts-head">
+                  <span id={COUNTS_LABEL}>{totals.counts}</span>
+                  <FoldButton
+                    folded={countsFolded}
+                    onToggle={() => setCountsFolded(!countsFolded)}
+                    labelId={COUNTS_LABEL}
+                    controls={grid.personIds.map(countsId).join(' ')}
+                  />
+                </span>
               </div>
             </th>
           </tr>
@@ -282,7 +307,12 @@ export function Grid(props: GridProps) {
                 </div>
               </th>
               {ctx.days.map((_, i) => renderCell(p, i))}
-              <Totals id={personId} stats={evaluation.persons[p]} fpd={ctx.people[p].fpd} />
+              <Totals
+                id={personId}
+                stats={evaluation.persons[p]}
+                fpd={ctx.people[p].fpd}
+                folded={countsFolded}
+              />
             </tr>
           ))}
           <tr className="month-coverage">

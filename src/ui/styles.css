@@ -680,22 +680,41 @@ h1 {
 
 .month-totals-grid {
   display: grid;
-  grid-template-columns: 13ch 7ch 4ch 5ch;
+  grid-template-columns: 13ch 7ch auto;
   gap: 1px 8px;
+  align-items: center;
   line-height: 1.2;
   text-align: right;
+}
+
+/* The seven counts, one narrow column each; the head holds their label and the fold button. */
+.month-totals-counts {
+  display: grid;
+  grid-template-columns: repeat(7, 3ch);
+  gap: 0 4px;
+}
+
+.month-totals-counts-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.fold-button {
+  padding: 0 6px;
+  font: inherit;
+  font-size: 0.7rem;
+  color: var(--muted);
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
 }
 
 .month-grid thead .month-totals-grid {
   font-size: 0.75rem;
   color: var(--muted);
-}
-
-.month-totals-shifts {
-  grid-column: 1 / -1;
-  font-size: 0.65rem;
-  color: var(--muted);
-  text-align: left;
 }
 
 /* The hours of a person below their FPD: a must without a day, so no cell is red for it. */

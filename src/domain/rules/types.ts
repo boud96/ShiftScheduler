@@ -39,17 +39,13 @@ export type Sink = (f: Finding) => void;
 export interface PersonStats {
   /** Hours credited: shifts at their hours, absences at `absenceHours`, a request nothing. */
   hours: number;
-  /** R12 and N12. */
-  twelve: number;
-  /** N and N12. */
-  nights: number;
   /**
    * The shifts, of any code, on the Saturdays and Sundays of the month: the days with
    * `weekday >= 5`, whatever their type. The weekend minimum (M12) reads it.
    */
   weekend: number;
-  /** R1, R2, O20, O, N. */
-  perShift: [number, number, number, number, number];
+  /** The shifts worked, one count for each code from R1: R1, R2, O20, O, N, R12, N12. */
+  perShift: [number, number, number, number, number, number, number];
   /** Units of the musts of this person: each HARD unit, plus one for being below FPD. */
   mustUnits: number;
 }

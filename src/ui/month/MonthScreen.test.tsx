@@ -64,6 +64,7 @@ afterEach(() => {
   const calls = [...errors.mock.calls];
   vi.restoreAllMocks(); // the spies
   vi.useRealTimers(); // the clock that a test has set
+  localStorage.clear(); // what a test has folded
   expect(calls).toEqual([]);
 });
 
@@ -1254,10 +1255,13 @@ describe('where the menu sits', () => {
 
 // --- Totals -----------------------------------------------------------------------------------
 
+/** The seven counts of the totals, titled with their codes, in the order of the menu. */
+const COUNTS = ['R1', 'R2', 'O20', 'O', 'N', 'R12', 'N12'];
+
 describe('the totals of a person', () => {
-  it('show hours against FPD, overtime, 12-hour shifts, nights and each shift', () => {
+  it('show hours against FPD and overtime, then count each shift', () => {
     const data = plan(2);
-    // A different number of each weekday shift, so that the order of the counts is told.
+    // A different number of each shift, so that the order of the counts is told.
     for (const [date, code] of [
       ['2027-01-04', 'R1'],
       ['2027-01-05', 'R2'],
@@ -1281,32 +1285,97 @@ describe('the totals of a person', () => {
       put(data, date, 'A', code);
     }
     renderMonth(data);
-    // 15 shifts of 7.5 h, R12 and N12 of 11.5 h, and 7.5 h of leave: 143 h of 157.5 h. The 12-hour
-    // shifts are 2, and the nights are the 5 N and the N12.
-    expect(screen.getByTestId('totals-A')).toHaveTextContent(
-      '143 / 157,5 -14,5 2 6 R1 1 · R2 2 · O20 3 · O 4 · N 5',
+    // 15 shifts of 7.5 h, R12 and N12 of 11.5 h, and 7.5 h of leave: 143 h of 157.5 h.
+    const a = within(screen.getByTestId('totals-A'));
+    expect(a.getByTitle('Hodiny / FPD')).toHaveTextContent('143 / 157,5');
+    expect(a.getByTitle('Přesčas')).toHaveTextContent('-14,5');
+    expect(COUNTS.map((c) => a.getByTitle(c).textContent)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '1',
+      '1',
+    ]);
+    const b = within(screen.getByTestId('totals-B'));
+    expect(COUNTS.map((c) => b.getByTitle(c).textContent)).toEqual([
+      '0',
+      '0',
+      '0',
+      '0',
+      '0',
+      '0',
+      '0',
+    ]);
+  });
+
+  it('count each shift of a person in seven columns, in the order of the menu', () => {
+    const data = plan(1);
+    for (const [date, code] of [
+      ['2027-01-04', 'R1'],
+      ['2027-01-05', 'R1'],
+      ['2027-01-06', 'N'],
+      ['2027-01-09', 'R12'],
+      ['2027-01-10', 'N12'],
+    ] as const) {
+      put(data, date, 'A', code);
+    }
+    renderMonth(data);
+    const totals = within(screen.getByTestId('totals-A'));
+    expect(COUNTS.map((c) => totals.getByTitle(c).textContent)).toEqual([
+      '2',
+      '0',
+      '0',
+      '0',
+      '1',
+      '1',
+      '1',
+    ]);
+    expect(totals.queryByTitle('12h') ?? totals.queryByTitle('Noci')).toBeNull();
+  });
+
+  it('fold the counts away and back, and keep them folded for the next visit', async () => {
+    const { unmount } = renderMonth(plan(1));
+    await userEvent.click(screen.getByRole('button', { name: 'Sbalit Počty směn' }));
+    expect(within(screen.getByTestId('totals-A')).queryByTitle('R1')).toBeNull();
+    expect(within(screen.getByTestId('totals-A')).getByTitle('Hodiny / FPD')).toBeInTheDocument();
+    expect(localStorage.getItem('shift-scheduler/counts')).toBe('folded');
+    unmount();
+    renderMonth(plan(1));
+    expect(screen.getByRole('button', { name: 'Rozbalit Počty směn' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
     );
-    expect(screen.getByTestId('totals-B')).toHaveTextContent(
-      '0 / 157,5 -157,5 0 0 R1 0 · R2 0 · O20 0 · O 0 · N 0',
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Rozbalit Počty směn' }));
+    expect(within(screen.getByTestId('totals-A')).getByTitle('R1')).toBeInTheDocument();
+    expect(localStorage.getItem('shift-scheduler/counts')).toBeNull();
   });
 
   it('name their columns in the head', () => {
     renderMonth(plan(1));
-    for (const label of ['Hodiny / FPD', 'Přesčas', '12h', 'Noci']) {
+    for (const label of ['Hodiny / FPD', 'Přesčas', 'Počty směn']) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
+    expect(screen.queryByText('12h')).toBeNull();
+    expect(screen.queryByText('Noci')).toBeNull();
+    const button = screen.getByRole('button', { name: 'Sbalit Počty směn' });
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(button.getAttribute('aria-controls')).toContain('counts-A');
   });
 
   it('show overtime without a sign, and zero when the hours are the FPD', () => {
     const data = plan(2);
-    data.months['2027-01'] = { status: 'draft', hoursAdjust: { A: -150, B: -150 } }; // FPD 7,5 h
+    data.months['2027-01'] = {
+      status: 'draft',
+      hoursAdjust: { A: -150, B: -150 },
+    }; // FPD 7,5 h
     put(data, MONDAY, 'A', 'R1');
     put(data, '2027-01-05', 'A', 'R2');
     put(data, MONDAY, 'B', 'R1');
     renderMonth(data);
-    expect(screen.getByTestId('totals-A')).toHaveTextContent(/^15 \/ 7,5 7,5 0 0 /);
-    expect(screen.getByTestId('totals-B')).toHaveTextContent(/^7,5 \/ 7,5 0 0 0 /);
+    expect(screen.getByTestId('totals-A')).toHaveTextContent(/^15 \/ 7,5 7,5 /);
+    expect(screen.getByTestId('totals-B')).toHaveTextContent(/^7,5 \/ 7,5 0 /);
   });
 
   it('use the hours of the person in the month, and update with each edit', async () => {
@@ -1320,11 +1389,15 @@ describe('the totals of a person', () => {
 
   describe('mark the hours in red when they are below FPD', () => {
     /** The hours of person `id`: the `Hodiny / FPD` figure of the totals. */
-    const hours = (id: PersonId) => within(screen.getByTestId(`totals-${id}`)).getByTitle('Hodiny / FPD');
+    const hours = (id: PersonId) =>
+      within(screen.getByTestId(`totals-${id}`)).getByTitle('Hodiny / FPD');
 
     it('and only then: not at the FPD, not above it', () => {
       const data = plan(3);
-      data.months['2027-01'] = { status: 'draft', hoursAdjust: { A: -150, B: -150, C: -150 } }; // FPD 7,5 h
+      data.months['2027-01'] = {
+        status: 'draft',
+        hoursAdjust: { A: -150, B: -150, C: -150 },
+      }; // FPD 7,5 h
       put(data, MONDAY, 'A', 'R1'); // 7,5 h: the FPD exactly
       put(data, MONDAY, 'B', 'R1');
       put(data, '2027-01-05', 'B', 'R2'); // 15 h: over it
@@ -1381,22 +1454,23 @@ describe('the totals of a person', () => {
     it('and the other figures of the totals stay as they were', () => {
       renderMonth(plan(1));
       const totals = screen.getByTestId('totals-A');
-      for (const title of ['Přesčas', '12h', 'Noci']) {
+      for (const title of ['Přesčas', 'R1', 'N12']) {
         expect(within(totals).getByTitle(title)).not.toHaveClass('below-fpd');
       }
     });
   });
 
-  it('shows the 12h figure as the count of the 12-hour shifts, holidays included', async () => {
+  it('count a 12-hour shift on a holiday like any other', async () => {
     const data = plan(2);
     for (const date of ['2027-01-02', '2027-01-03']) put(data, date, 'A', 'N12');
     renderMonth(data);
     // New Year's Day, a holiday: a shift entered by hand counts like any other day
     await choose('A', '2027-01-01', 'R12');
     const totals = within(screen.getByTestId('totals-A'));
-    expect(totals.getByTitle('12h')).toHaveTextContent(/^3$/);
+    expect(totals.getByTitle('R12')).toHaveTextContent(/^1$/);
+    expect(totals.getByTitle('N12')).toHaveTextContent(/^2$/);
     expect(totals.queryByText(/\+/)).toBeNull();
-    expect(within(screen.getByTestId('totals-B')).getByTitle('12h')).toHaveTextContent(/^0$/);
+    expect(within(screen.getByTestId('totals-B')).getByTitle('R12')).toHaveTextContent(/^0$/);
   });
 
   it('use the days that the person is in the team for the FPD', () => {
@@ -1410,7 +1484,7 @@ describe('the totals of a person', () => {
     const data = plan(1);
     put(data, '2026-12-31', 'A', 'N');
     renderMonth(data);
-    expect(screen.getByTestId('totals-A')).toHaveTextContent(/^0 \/ 157,5 -157,5 0 0 /);
+    expect(screen.getByTestId('totals-A')).toHaveTextContent(/^0 \/ 157,5 -157,5 0{7}$/);
   });
 });
 
@@ -1656,10 +1730,10 @@ describe('the weekend minimum (M12) in Kontrola', () => {
       'Operátor B: víkendových směn: 0 (min. 2)',
     ]);
     for (const line of found) expect(line).toHaveAttribute('data-severity', 'warning');
-    // no cell, and not the 12h figure of the totals either
+    // no cell, and not a figure of the totals either
     expect(document.querySelectorAll('.month-cell.must')).toHaveLength(0);
     for (const id of ['A', 'B']) {
-      expect(within(screen.getByTestId(`totals-${id}`)).getByTitle('12h').className).toBe('');
+      expect(within(screen.getByTestId(`totals-${id}`)).getByTitle('R12').className).toBe('');
     }
   });
 

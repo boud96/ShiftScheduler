@@ -224,10 +224,8 @@ function guardOf(ctx: MonthContext): Guard {
       after: [new Uint8Array(n), new Uint8Array(n)],
       stats: {
         hours: 0,
-        twelve: 0,
-        nights: 0,
         weekend: 0,
-        perShift: [0, 0, 0, 0, 0],
+        perShift: [0, 0, 0, 0, 0, 0, 0],
         mustUnits: 0,
       },
     };

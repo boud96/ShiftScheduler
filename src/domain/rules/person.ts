@@ -1,4 +1,4 @@
-import { CODE_NAMES, Code, isAbsence, isNight, isShift, isTwelveShift } from '../codes';
+import { CODE_NAMES, Code, isAbsence, isShift } from '../codes';
 import { overtimeStart } from '../cell';
 import type { MonthContext } from '../context';
 import type { ShiftName } from '../types';
@@ -20,8 +20,6 @@ function countMonth(ctx: MonthContext, p: number, row: Uint8Array, stats: Person
   const person = ctx.people[p];
   const { perShift } = stats;
   let hours = 0;
-  let twelve = 0;
-  let nights = 0;
   let weekend = 0;
 
   for (let i = first; i < days.length; i++) {
@@ -31,13 +29,8 @@ function countMonth(ctx: MonthContext, p: number, row: Uint8Array, stats: Person
       hours += shift.hours;
       const o = person.overtime[i];
       if (o !== null && overtimeStart(shift, o) !== null) hours += (o.to - o.from) / 60;
-      if (isNight(code)) nights++;
       if (days[i].weekday >= 5) weekend++;
-      if (isTwelveShift(code)) {
-        twelve++;
-      } else {
-        perShift[code - Code.R1]++;
-      }
+      perShift[code - Code.R1]++;
     } else if (code === Code.L) {
       hours += person.doctorHours[i] || absenceHours;
     } else if (isAbsence(code)) {
@@ -46,8 +39,6 @@ function countMonth(ctx: MonthContext, p: number, row: Uint8Array, stats: Person
   }
 
   stats.hours = hours;
-  stats.twelve = twelve;
-  stats.nights = nights;
   stats.weekend = weekend;
 }
 
@@ -64,10 +55,8 @@ export function evaluatePerson(
 ): { score: number; stats: PersonStats } {
   const stats: PersonStats = {
     hours: 0,
-    twelve: 0,
-    nights: 0,
     weekend: 0,
-    perShift: [0, 0, 0, 0, 0],
+    perShift: [0, 0, 0, 0, 0, 0, 0],
     mustUnits: 0,
   };
   countMonth(ctx, p, row, stats);

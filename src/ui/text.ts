@@ -99,6 +99,9 @@ export const TEAM_SCREEN = {
 };
 
 /** The Month screen: the head, the grid, the menu of a cell and the list of checks. */
+/** The button that folds a part of a screen away, and opens it again. */
+export const FOLD = { fold: 'Sbalit', unfold: 'Rozbalit' } as const;
+
 export const MONTH_SCREEN = {
   /** The tooltips of ◀ and ▶: the buttons themselves show the arrows only. */
   previous: 'Předchozí měsíc',
@@ -114,8 +117,8 @@ export const MONTH_SCREEN = {
   totals: {
     hours: 'Hodiny / FPD',
     overtime: 'Přesčas',
-    twelve: '12h',
-    nights: 'Noci',
+    /** The label of the seven counts, one for each shift, that fold away. */
+    counts: 'Počty směn',
   },
   menu: {
     clear: 'Vymazat',

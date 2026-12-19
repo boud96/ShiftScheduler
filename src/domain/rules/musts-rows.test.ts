@@ -90,10 +90,8 @@ const jan = (d: number) => j.first + d - 1;
 /** Stats with nothing counted, for a rule called on its own. */
 const fresh = (): PersonStats => ({
   hours: 0,
-  twelve: 0,
-  nights: 0,
   weekend: 0,
-  perShift: [0, 0, 0, 0, 0],
+  perShift: [0, 0, 0, 0, 0, 0, 0],
   mustUnits: 0,
 });
 type RowRule = (

@@ -29,10 +29,8 @@ describe('PersonStats', () => {
     const { persons } = run(j, rowsOf(j, [month], [tail]));
     expect(persons[0]).toEqual({
       hours: 3 * 11.5 + 5 * 7.5,
-      twelve: 3,
-      nights: 2, // N12 and N
       weekend: 2, // R12 on Sat 2 and Sun 3 Jan
-      perShift: [1, 1, 1, 1, 1], // R1, R2, O20, O, N
+      perShift: [1, 1, 1, 1, 1, 2, 1], // R1, R2, O20, O, N, R12, N12
       // N12 -> R12 leaves no rest (M2), 72 h is below the FPD of 157.5 h (M6), Thu 31 Dec to Fri
       // 8 Jan are 9 days in a row, 3 over the maximum (M9), the windows of 7 days from Fri 1
       // and Sat 2 Jan hold no rest of 35 h (M11), and the nights of 31 Dec and 1 Jan are followed
@@ -42,12 +40,8 @@ describe('PersonStats', () => {
   });
   it('does not count the previous month, though it holds 12-hour shifts', () => {
     const { persons } = run(j, rowsOf(j, [], [tail]));
-    expect(persons[0]).toMatchObject({
-      hours: 0,
-      twelve: 0,
-      nights: 0,
-    });
-    expect(persons[0].perShift).toEqual([0, 0, 0, 0, 0]);
+    expect(persons[0].hours).toBe(0);
+    expect(persons[0].perShift).toEqual([0, 0, 0, 0, 0, 0, 0]);
   });
   it('credits the hours of each code from the settings', () => {
     const shifts = { ...defaultSettings().shifts, R1: { start: 360, end: 840, hours: 8.25 } };
@@ -58,7 +52,7 @@ describe('PersonStats', () => {
   it('gives the stats of each person, in the order of the context', () => {
     const t = ctxFor('2027-02', 2);
     const { persons } = run(t, rowsOf(t, ['R1', 'N12']));
-    expect(persons.map((s) => [s.hours, s.nights])).toEqual([[7.5, 0], [11.5, 1]]);
+    expect(persons.map((s) => [s.hours, s.perShift[6]])).toEqual([[7.5, 0], [11.5, 1]]);
   });
 });
 
