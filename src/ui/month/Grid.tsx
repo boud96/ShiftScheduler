@@ -234,12 +234,22 @@ export function Grid(props: GridProps) {
   const problems = problemsOf(evaluation.findings);
   /** The button of the cell whose menu is open. */
   const anchor = useRef<HTMLButtonElement>(null);
+  /**
+   * Whether the menu that is open, a cell's or a day's, was opened by the mouse or a touch: a click
+   * that no key made counts its clicks (`detail`). A Tab leaves a cell or a day in sight, between
+   * the names and the totals, but the mouse may open one that is partly under them. The focus that
+   * goes back to it as its menu closes then stays where it is, and so does the grid, which the
+   * browser would otherwise scroll to bring the cell to the middle (R51).
+   */
+  const byPointer = useRef(false);
+  const giveFocusBack = (button: HTMLButtonElement | null) =>
+    button?.focus({ preventScroll: byPointer.current });
 
   /** The day whose header has its menu open, and the button of that header. */
   const [dayOpen, setDayOpen] = useState<ISODate | null>(null);
   const dayAnchor = useRef<HTMLButtonElement>(null);
   const closeDayMenu = (restoreFocus: boolean) => {
-    if (restoreFocus) dayAnchor.current?.focus();
+    if (restoreFocus) giveFocusBack(dayAnchor.current);
     setDayOpen(null);
   };
 
@@ -282,7 +292,7 @@ export function Grid(props: GridProps) {
     selected?.personId === personId && selected.date === date;
 
   const closeMenu = (restoreFocus: boolean) => {
-    if (restoreFocus) anchor.current?.focus();
+    if (restoreFocus) giveFocusBack(anchor.current);
     onCloseMenu();
   };
 
@@ -334,7 +344,10 @@ export function Grid(props: GridProps) {
           // With a note, the cell is described by it, and that would take the place of the title:
           // the title's text goes first, so that the person and the day are still told.
           aria-describedby={text === undefined ? undefined : `${titleId} ${tipId}`}
-          onClick={() => onCell({ personId, date: day.date })}
+          onClick={(e) => {
+            byPointer.current = e.detail > 0;
+            onCell({ personId, date: day.date });
+          }}
           // Only a cell with a note has a window to show: no other cell sets a tip, which would
           // draw the whole grid again for each cell that the pointer crosses. The selected cell
           // listens too: it takes the focus back as a menu closes, and that is the moment that
@@ -399,7 +412,10 @@ export function Grid(props: GridProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         className="month-day-button"
-        onClick={() => setDayOpen(open ? null : day.date)}
+        onClick={(e) => {
+          byPointer.current = e.detail > 0;
+          setDayOpen(open ? null : day.date);
+        }}
       >
         {dayLabel(day)}
         {switched && (
