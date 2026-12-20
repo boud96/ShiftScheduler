@@ -559,7 +559,8 @@ h1 {
   color: var(--muted);
 }
 
-/* The buttons at the right of the head: today only `Vložit z Excelu` (paste from Excel). */
+/* The buttons at the right of the head: today only `Vložit z Excelu` (paste from Excel), which the
+   page hides (R53). */
 .month-actions {
   display: flex;
   flex-wrap: wrap;

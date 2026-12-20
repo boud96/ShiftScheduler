@@ -147,17 +147,6 @@ test.describe('with the system set to dark', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toBeHidden();
 
-    await month.getByRole('button', { name: 'Kopírovat řádek Operátor 1' }).click();
-    await expect(month.locator('.month-note > span')).toBeVisible();
-    await check('the note after a copy');
-
-    await month.getByRole('button', { name: 'Vložit z Excelu', exact: true }).click();
-    const paste = page.getByRole('dialog', { name: 'Vložit z Excelu' });
-    await paste.getByRole('textbox').fill('Operátor 1\tR1\tfoo');
-    await expect(paste.getByText('Ignorováno: 1', { exact: false })).toBeVisible();
-    await check('the paste dialog, with a value left out');
-    await paste.getByRole('button', { name: 'Zrušit' }).click();
-
     await showScreen(page, 'Tým');
     await check('Tým');
     await showScreen(page, 'Pravidla');
@@ -170,7 +159,8 @@ test.describe('with the system set to dark', () => {
     await page.getByRole('button', { name: 'Zrušit' }).click();
 
     // What the walk above does not bring about: a saved file, a failed open or
-    // save, the note after a copy that worked, a pointer over a primary button.
+    // save, the note after a copy (hidden in the page, R53), whether it worked or
+    // not, a pointer over a primary button.
     for (const [text, background] of [
       ['--ok-text', '--ok-bg'],
       ['--danger-text', '--danger-bg'],

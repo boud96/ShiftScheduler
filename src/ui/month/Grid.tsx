@@ -213,8 +213,11 @@ interface GridProps {
   onCloseMenu(): void;
   /** A day's header switched its type. */
   onDayType(date: ISODate, choice: DayTypeChoice): void;
-  /** The button in the name cell of a person was pressed: copy their row. */
-  onCopyRow(personId: PersonId): void;
+  /**
+   * The button in the name cell of a person was pressed: copy their row. Without it the name cell
+   * has no button, as in the page, which hides the work with Excel (R53).
+   */
+  onCopyRow?(personId: PersonId): void;
 }
 
 /**
@@ -224,7 +227,7 @@ interface GridProps {
  * of Lékař is the code `L`, with its hours in the title. A cell with a
  * red outline is part of a broken must, one with an amber outline of the finding that is selected
  * in Kontrola. The totals of a person follow their row, and under the rows is the coverage of
- * each day. The name cell of a person holds a button that copies their row.
+ * each day. Given `onCopyRow`, the name cell of a person holds a button that copies their row.
  */
 export function Grid(props: GridProps) {
   const { grid, evaluation, names, cells, doctor, absenceHours, settings } = props;
@@ -491,15 +494,17 @@ export function Grid(props: GridProps) {
               >
                 <div className="month-person-box">
                   <span>{names[p]}</span>
-                  <button
-                    type="button"
-                    className="month-copy"
-                    title={copyRow.label(names[p])}
-                    aria-label={copyRow.label(names[p])}
-                    onClick={() => onCopyRow(personId)}
-                  >
-                    {copyRow.glyph}
-                  </button>
+                  {onCopyRow && (
+                    <button
+                      type="button"
+                      className="month-copy"
+                      title={copyRow.label(names[p])}
+                      aria-label={copyRow.label(names[p])}
+                      onClick={() => onCopyRow(personId)}
+                    >
+                      {copyRow.glyph}
+                    </button>
+                  )}
                 </div>
               </th>
               {ctx.days.map((_, i) => renderCell(p, i))}

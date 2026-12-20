@@ -57,13 +57,18 @@ interface RenderOptions {
   strict?: boolean;
 }
 
+/**
+ * The month screen on `data`, with the work with Excel: `Vložit z Excelu` and the `📋` of each
+ * row. The page hides both (R53): their tests show them on the screen, so that they still work
+ * when they come back.
+ */
 function renderMonth(
   data: AppData = plan(),
   { month = '2027-01', strict = false }: RenderOptions = {},
 ) {
   const tree = (
     <AppProvider storage={memoryStorage(data)} runner={inProcessRunner}>
-      <MonthScreen initialMonth={month} />
+      <MonthScreen initialMonth={month} excel />
       <Probe />
     </AppProvider>
   );
@@ -962,24 +967,21 @@ describe('when the Clipboard API is missing or refuses', () => {
 // --- In the page -----------------------------------------------------------------------------
 
 describe('in the page', () => {
-  it('works in the Měsíc tab, where the other tabs stay in the page, hidden', async () => {
-    vi.setSystemTime(new Date(2026, 10, 5, 10, 0)); // December 2026 is shown
+  it('is hidden, not deleted: no tab of the page offers Vložit z Excelu or a 📋 (R53)', () => {
     render(
       <AppProvider storage={memoryStorage(plan(3))} runner={inProcessRunner}>
         <App />
-        <Probe />
       </AppProvider>,
     );
-    const panel = within(screen.getByRole('tabpanel'));
-    await userEvent.click(panel.getByTestId('cell-B-2026-12-08'));
-    await userEvent.click(panel.getByRole('button', { name: 'Vložit z Excelu' }));
-    expect(panel.getByRole('dialog', { name: 'Vložit z Excelu' })).toHaveTextContent(
-      'Začátek: Operátor B, 8. 12.',
-    );
-    await userEvent.paste('R2');
-    await userEvent.click(panel.getByRole('button', { name: 'Použít' }));
-    expect(panel.getByTestId('cell-B-2026-12-08')).toHaveTextContent(/^R2$/);
-    expect(stored('2026-12-08', 'B')).toStrictEqual({ code: 'R2' });
+    // The Měsíc tab is open, with its grid. The tabs that are not open stay in the page, hidden:
+    // the queries look there too.
+    const month = within(screen.getByRole('tabpanel', { name: 'Měsíc' }));
+    expect(month.getAllByTestId(/^cell-A-/)).not.toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Vložit z Excelu', hidden: true })).toBeNull();
+    expect(screen.queryByText('Vložit z Excelu')).toBeNull();
+    const copies = screen.queryAllByRole('button', { name: /^Kopírovat řádek/, hidden: true });
+    expect(copies).toEqual([]);
+    expect(screen.queryByText('📋')).toBeNull();
   });
 
   it('works under StrictMode, which renders everything twice', async () => {

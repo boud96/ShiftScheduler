@@ -197,8 +197,8 @@ describe('the grid', () => {
     const data = plan(3);
     data.people[1].name = 'Jiné jméno';
     renderMonth(data);
-    // A name cell holds the button that copies the row too: the header is still called the name.
-    // Its aria-label gives the accessible name by itself, so the name that is seen is checked too.
+    // A name cell is named by its aria-label alone, so the name that is seen is checked too. It
+    // holds the button that copies the row only with the work with Excel (R53): paste.test.tsx.
     const names = ['Operátor A', 'Jiné jméno', 'Operátor C', 'Obsazeno'];
     const rows = grid().getAllByRole('rowheader');
     expect(rows).toHaveLength(names.length);

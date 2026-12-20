@@ -26,10 +26,12 @@ test('Týdenní odpočinek (h) takes 35,5 in an English browser, and the checks 
   // it asks for, which is what was stored.
   const month = await showScreen(page, 'Měsíc');
   await goToMonth(page, 'Leden 2027');
-  await month.getByRole('button', { name: 'Vložit z Excelu', exact: true }).click();
-  const paste = page.getByRole('dialog', { name: 'Vložit z Excelu' });
-  await paste.getByRole('textbox').fill(Array(9).fill('R1').join('\t'));
-  await paste.getByRole('button', { name: 'Použít' }).click();
+  for (let day = 1; day <= 9; day++) {
+    const cell = month.getByTestId(`cell-p1-2027-01-0${day}`);
+    await cell.click();
+    await page.getByRole('menuitem', { name: 'R1', exact: true }).click();
+    await expect(cell).toHaveAttribute('data-code', 'R1');
+  }
   const checks = month.getByRole('region', { name: 'Kontrola' });
   await expect(checks.getByText(/jen 16 h volna v kuse za 7 dní \(min\. 35,5 h\)/)).toBeVisible();
 });

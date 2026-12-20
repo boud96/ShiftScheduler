@@ -99,6 +99,12 @@ interface CopyNote {
 interface MonthScreenProps {
   /** The month to show first. The page leaves it out and gets the month after this one. */
   initialMonth?: MonthKey;
+  /**
+   * Whether the screen offers the work with Excel: `Vložit z Excelu` (paste from Excel) in the head
+   * and the `📋` in each name cell that copies a row. The page leaves it out: both are hidden, not
+   * deleted (R53), and their tests show them.
+   */
+  excel?: boolean;
 }
 
 /**
@@ -106,9 +112,9 @@ interface MonthScreenProps {
  * An edit goes to the data, and the checks and totals follow it at once. The month, the selected
  * cell and the selected check are the screen's own state, and so are the paste dialog (`Vložit z
  * Excelu`, which starts at the selected cell) and the note that tells how the last copy of a row
- * went.
+ * went. The page shows neither: it hides the work with Excel (R53).
  */
-export function MonthScreen({ initialMonth }: MonthScreenProps) {
+export function MonthScreen({ initialMonth, excel = false }: MonthScreenProps) {
   const { data, dispatch } = useApp();
   const [month, setMonth] = useState<MonthKey>(() => initialMonth ?? defaultMonth());
   /**
@@ -243,17 +249,19 @@ export function MonthScreen({ initialMonth }: MonthScreenProps) {
           </button>
         </div>
         <p className="month-info">{view.info}</p>
-        <div className="month-actions">
-          <button
-            type="button"
-            className="button"
-            ref={pasteButton}
-            disabled={view.grid.rows.length === 0}
-            onClick={() => setPasting(true)}
-          >
-            {MONTH_SCREEN.paste.open}
-          </button>
-        </div>
+        {excel && (
+          <div className="month-actions">
+            <button
+              type="button"
+              className="button"
+              ref={pasteButton}
+              disabled={view.grid.rows.length === 0}
+              onClick={() => setPasting(true)}
+            >
+              {MONTH_SCREEN.paste.open}
+            </button>
+          </div>
+        )}
       </div>
       <Grid
         grid={view.grid}
@@ -270,7 +278,7 @@ export function MonthScreen({ initialMonth }: MonthScreenProps) {
         onChoose={onChoose}
         onCloseMenu={closeMenu}
         onDayType={onDayType}
-        onCopyRow={onCopyRow}
+        onCopyRow={excel ? onCopyRow : undefined}
       />
       <ChecksPanel
         checks={view.checks}
