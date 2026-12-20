@@ -3,10 +3,10 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
-import { preferenceLine } from './PreferencesPanel';
 import { plan, renderMonth } from './testkit';
 
-// The preferences panel: one line per person under Kontrola, the shifts from the best liked down.
+// The preferences panel under Kontrola: a table with a row for each person and a column for each
+// weekday shift, the rating of a shift on the colour that the plan gives it (R52).
 
 // A warning from React would end up in the output: the tests fail on it.
 let errors: MockInstance;
@@ -22,41 +22,54 @@ afterEach(() => {
   expect(calls).toEqual([]);
 });
 
-it.each([
-  [{ O: 5, R2: 4, R1: 3, O20: 2, N: 1 } as const, 'Operátor A: O 5 · R2 4 · R1 3 · O20 2 · N 1'],
-  [{ N: 5 } as const, 'Operátor A: N 5 · R1 · R2 · O20 · O'],
-  [{ R2: 3, R1: 3 } as const, 'Operátor A: R1 3 · R2 3 · O20 · O · N'],
-])('lists the shifts from the best liked down, the unrated last: %j', (ratings, line) => {
-  expect(preferenceLine('Operátor A', ratings)).toBe(line);
-});
-
 function twoPeople() {
   const data = plan(2);
-  data.people[0].prefs = { ...data.people[0].prefs, ratings: { O: 5, R2: 4 } };
+  data.people[0].prefs = { ratings: { O: 5, R2: 4, N: 1 }, notes: 'Noci jen o víkendu' };
   data.people[1].prefs = { ...data.people[1].prefs, ratings: {} };
   return data;
 }
 
 const panel = () => screen.getByRole('region', { name: 'Preference směn' });
-const panelLines = () =>
-  within(panel())
-    .getAllByRole('listitem')
-    .map((line) => line.textContent);
+const table = () => within(panel()).getByRole('table', { name: 'Preference směn' });
+/** The text of each cell of the table, a list for each row, the head's row first. */
+const tableText = () =>
+  within(table())
+    .getAllByRole('row')
+    .map((row) => Array.from(row.querySelectorAll('th, td'), (cell) => cell.textContent));
 
-it('shows a line for each person of the month, in the team order, after Kontrola', () => {
+it('shows a row for each person of the month, in the team order, after Kontrola', () => {
   renderMonth(twoPeople());
-  expect(panelLines()).toEqual([
-    'Operátor A: O 5 · R2 4 · R1 · O20 · N',
-    'Operátor B: R1 · R2 · O20 · O · N',
+  expect(tableText()).toEqual([
+    ['', 'R1', 'R2', 'O20', 'O', 'N', 'Poznámka'],
+    ['Operátor A', '—', '4', '—', '5', '1', 'Noci jen o víkendu'],
+    ['Operátor B', '—', '—', '—', '—', '—', ''],
   ]);
   const kontrola = screen.getByRole('region', { name: 'Kontrola' });
   expect(kontrola.compareDocumentPosition(panel()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+it('gives the rating of a shift the code of that shift, which the plan colours', () => {
+  // The rules of the style sheet that colour a cell of the plan by its code colour these cells
+  // too, in either theme: only a browser shows the colours (preferences.spec.ts).
+  renderMonth(twoPeople());
+  for (const row of within(table()).getAllByRole('row').slice(1)) {
+    const codes = Array.from(row.querySelectorAll('td'), (cell) => cell.getAttribute('data-code'));
+    expect(codes).toEqual(['R1', 'R2', 'O20', 'O', 'N', null]);
+  }
+});
+
+it('says under the table what each number means, in the words of the survey', () => {
+  renderMonth(twoPeople());
+  const legend =
+    '5 nejvíce preferuji · 4 spíše preferuji · 3 neutrální · ' +
+    '2 spíše nepreferuji · 1 nejméně preferuji';
+  expect(within(panel()).getByText(legend)).toBeInTheDocument();
+});
+
 it('folds away and stays folded for the next visit', async () => {
   const { unmount } = renderMonth(twoPeople());
   await userEvent.click(screen.getByRole('button', { name: 'Sbalit Preference směn' }));
-  expect(within(panel()).queryAllByRole('listitem')).toEqual([]);
+  expect(within(panel()).queryByRole('table')).toBeNull();
   expect(localStorage.getItem('shift-scheduler/preferences')).toBe('folded');
   unmount();
   renderMonth(twoPeople());
@@ -64,7 +77,7 @@ it('folds away and stays folded for the next visit', async () => {
     'aria-expanded',
     'false',
   );
-  expect(within(panel()).queryAllByRole('listitem')).toEqual([]);
+  expect(within(panel()).queryByRole('table')).toBeNull();
 });
 
 it('names only elements that are there with aria-controls of a fold button', async () => {

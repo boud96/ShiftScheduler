@@ -34,10 +34,10 @@ test('Kontrola and the preferences stay folded after a reload', async ({ page })
   const month = page.getByRole('tabpanel', { name: 'Měsíc', exact: true });
   const checks = month.getByRole('region', { name: 'Kontrola' });
   const preferences = month.getByRole('region', { name: 'Preference směn' });
-  await expect(preferences.getByRole('listitem')).not.toHaveCount(0);
+  await expect(preferences.getByRole('row')).not.toHaveCount(0);
   await checks.getByRole('button', { name: 'Sbalit Kontrola' }).click();
   await preferences.getByRole('button', { name: 'Sbalit Preference směn' }).click();
-  await expect(preferences.getByRole('listitem')).toHaveCount(0);
+  await expect(preferences.getByRole('row')).toHaveCount(0);
   await expect(checks.getByText(/^Musí: \d+ · Upozornění: \d+$/)).toBeVisible();
 
   await page.reload();
@@ -53,10 +53,10 @@ test('Kontrola and the preferences stay folded after a reload', async ({ page })
     'aria-expanded',
     'false',
   );
-  await expect(preferences.getByRole('listitem')).toHaveCount(0);
+  await expect(preferences.getByRole('row')).toHaveCount(0);
 
   await preferences.getByRole('button', { name: 'Rozbalit Preference směn' }).click();
-  await expect(preferences.getByRole('listitem')).not.toHaveCount(0);
+  await expect(preferences.getByRole('row')).not.toHaveCount(0);
 });
 
 test('the code of each count stands over its column, and fits it', async ({ page }) => {

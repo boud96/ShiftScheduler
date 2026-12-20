@@ -132,7 +132,9 @@ test('Tab and Shift+Tab along a row keep the focused cell in sight beside a long
   await team.getByRole('textbox', { name: 'Jméno' }).first().fill(name);
   const month = await showScreen(page, 'Měsíc');
   await goToMonth(page, 'Leden 2027');
-  const names = await month.getByRole('rowheader', { name }).boundingBox();
+  // The preferences under the grid have a row header of their own for the person.
+  const grid = month.locator('table.month-grid');
+  const names = await grid.getByRole('rowheader', { name }).boundingBox();
   expect(names!.width).toBeGreaterThan(250);
   await walkTheRow(page, month);
 });

@@ -25,6 +25,7 @@ import {
   cell,
   checks,
   choose,
+  grid,
   heading,
   item,
   itemNames,
@@ -199,7 +200,7 @@ describe('the grid', () => {
     // A name cell holds the button that copies the row too: the header is still called the name.
     // Its aria-label gives the accessible name by itself, so the name that is seen is checked too.
     const names = ['Operátor A', 'Jiné jméno', 'Operátor C', 'Obsazeno'];
-    const rows = screen.getAllByRole('rowheader');
+    const rows = grid().getAllByRole('rowheader');
     expect(rows).toHaveLength(names.length);
     names.forEach((name, k) => {
       expect(rows[k]).toHaveAccessibleName(name);
@@ -231,7 +232,7 @@ describe('the grid', () => {
 
     // The heads: the weekday and the day of the month, then the totals. The corner above the
     // names is no head.
-    const heads = screen.getAllByRole('columnheader').map((head) => head.textContent);
+    const heads = grid().getAllByRole('columnheader').map((head) => head.textContent);
     expect(heads.slice(0, 2)).toEqual(['pá 25', 'so 26']);
     expect(heads.slice(6, 9)).toEqual(['čt 31', 'pá 1', 'so 2']);
     expect(heads.at(-2)).toBe('ne 31');
@@ -504,7 +505,7 @@ describe('the cell menu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
 
     await userEvent.click(cell('A', MONDAY));
-    await userEvent.click(screen.getByRole('rowheader', { name: 'Operátor B' }));
+    await userEvent.click(grid().getByRole('rowheader', { name: 'Operátor B' }));
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
@@ -1937,11 +1938,11 @@ describe('selecting a line of Kontrola', () => {
 
   it('marks the person of a finding by their name', async () => {
     renderMonth(oneMustOneWarning());
-    const name = screen.getByRole('rowheader', { name: 'Operátor A' });
+    const name = grid().getByRole('rowheader', { name: 'Operátor A' });
     expect(name).not.toHaveClass('flagged');
     await userEvent.click(line(W4B_LINE));
     expect(name).toHaveClass('flagged');
-    expect(screen.getByRole('rowheader', { name: 'Operátor C' })).not.toHaveClass('flagged');
+    expect(grid().getByRole('rowheader', { name: 'Operátor C' })).not.toHaveClass('flagged');
   });
 
   it('marks the days of a finding about the team in the coverage row', async () => {

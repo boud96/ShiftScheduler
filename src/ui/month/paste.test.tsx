@@ -15,6 +15,7 @@ import { inProcessRunner } from '../../worker/runner';
 import { App } from '../App';
 import { AppProvider, useApp } from '../store';
 import { MonthScreen } from './MonthScreen';
+import { grid } from './testkit';
 
 // A warning from React, or an error from jsdom, would end up in the output: the tests fail on it.
 let errors: MockInstance;
@@ -747,7 +748,7 @@ describe('the copy button of a row', () => {
     ];
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(labels);
     expect(buttons.map((button) => button.getAttribute('title'))).toEqual(labels);
-    expect(buttons[1].closest('th')).toBe(screen.getByRole('rowheader', { name: 'Jiné jméno' }));
+    expect(buttons[1].closest('th')).toBe(grid().getByRole('rowheader', { name: 'Jiné jméno' }));
     expect(buttons[1].closest('th')).toHaveAttribute('scope', 'row');
     // The glyph is what the eye sees, and the coverage row has no one to copy.
     for (const button of buttons) expect(button.textContent).not.toBe('');
@@ -757,7 +758,7 @@ describe('the copy button of a row', () => {
 
   it('keeps the row header named by the person alone, with the button inside it', () => {
     renderMonth(plan(2));
-    const header = screen.getByRole('rowheader', { name: 'Operátor B' });
+    const header = grid().getByRole('rowheader', { name: 'Operátor B' });
     const button = within(header).getByRole('button', { name: 'Kopírovat řádek Operátor B' });
     expect(button).toBeVisible();
   });

@@ -83,6 +83,12 @@ export function renderMonth(data: AppData = plan(), month: MonthKey = '2027-01')
 export const MONDAY = '2027-01-04';
 
 export const cell = (person: PersonId, date: ISODate) => screen.getByTestId(`cell-${person}-${date}`);
+/**
+ * The queries of the grid alone. The screen has a second table, the preferences (R52), with a row
+ * header for each person and a column header for each weekday shift.
+ */
+export const grid = () =>
+  within(document.querySelector('table.month-grid') as HTMLElement);
 export const stored = (date: ISODate, person: PersonId) => (app.data as AppData).cells[date]?.[person];
 export const storedNote = (date: ISODate, person: PersonId) =>
   (app.data as AppData).doctor[date]?.[person];

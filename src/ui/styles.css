@@ -1176,14 +1176,42 @@ h1 {
   margin-top: 16px;
 }
 
-.month-preferences-list {
-  padding: 0;
-  margin: 0;
-  list-style: none;
+/* The preferences: each rating on the colour of its shift, which the rules of the codes give it. */
+.month-preferences-table {
+  font-size: 0.8rem;
+  border-collapse: collapse;
 }
 
-.month-preferences-list li {
+.month-preferences-table th,
+.month-preferences-table td {
   padding: 3px 10px;
+  border: 1px solid var(--grid-line);
+}
+
+.month-preferences-table thead td {
+  border: 0;
+}
+
+.month-preferences-table tbody th {
+  font-weight: normal;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.month-preferences-table td[data-code] {
+  min-width: 34px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.month-preferences-note {
+  min-width: 12em;
+}
+
+.month-preferences-legend {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 .month-checks-list {
