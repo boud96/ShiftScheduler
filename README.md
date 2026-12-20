@@ -1,6 +1,6 @@
 # Shift scheduler
 
-A single HTML page that a team lead fills in by hand to plan a team's shifts one month at a time. The page checks every change on the spot against the rules (every shift covered on every day, rest between shifts and a weekly rest, a limit on days in a row, a minimum of weekend shifts, monthly hours against the norm). A broken rule shows in red in `Kontrola` (Checks), and a rule that only warns shows in amber. The result is copied into Excel. The generator of earlier versions is hidden, not deleted: its code stays in the repository, and nothing in the page starts it.
+A single HTML page that a team lead fills in by hand to plan a team's shifts one month at a time. The page checks every change on the spot against the rules (every shift covered on every day, rest between shifts and a weekly rest, a limit on days in a row, a minimum of weekend shifts, monthly hours against the norm). A broken rule shows in red in `Kontrola` (Checks), and a rule that only warns shows in amber. The generator of earlier versions is hidden, not deleted: its code stays in the repository, and nothing in the page starts it. The work with Excel is hidden in the same way: the paste from Excel (`Vložit z Excelu`) and the `📋` that copies a row into Excel.
 
 The page runs in the browser, offline, from a file on disk. It needs no server, no account and no install, and it never makes a network request. The build adds a Content-Security-Policy that makes the browser refuse connections, so this is enforced and not only promised.
 
@@ -40,7 +40,7 @@ The end-to-end specs are in `tests/e2e`:
 - `doctor-form.spec.ts`: the form of a doctor's note (`Lékař…`, Doctor…) with a real keyboard and mouse: Tab and Shift+Tab through the parts of a time box, a click on the cell of the open form, Enter, and the form staying in the window. jsdom has no parts in a time box and does not show what a browser does with a press of the mouse, so only a browser tells.
 - `date-box.spec.ts`: `V týmu do` (In the team until) on a card of `Tým` (Team) keeps its date when a part of it is deleted, as when the year is deleted to type it again, and shows the date whole again when the box is left; a date emptied part by part is cleared when the box is left. A browser gives an empty value for a date typed in part, and sends no change when the last part is cleared. jsdom shows neither.
 - `team-arrows.spec.ts`: the ↑ and ↓ of a card on `Tým`. The arrow that moved the card keeps the focus, at the top and the bottom too, where it can no longer move the card and a press of it does nothing. A disabled button there would lose the focus to the page itself, which only a browser shows.
-- `dark-mode.spec.ts`: `Vzhled` (Look). The page follows the light or dark of the system, and `Světlý` (Light) or `Tmavý` (Dark) overrides it. A choice is kept for the next visit and is on the page before its first paint, and a browser that refuses to keep it still switches. With the system set to dark, the spec walks every screen: a month with every code, a cell with the markers of a P, home office, a note and a part of Lékař, a whole day of Lékař, the faded tail and greyed days, then the menu of a cell, the doctor's form, the note after a copy, the paste dialog, `Kontrola`, `Tým`, `Pravidla` and the question before another file. It measures each text against what is really behind it: 4.5:1 as WCAG AA asks, 3:1 for large text and for the faded days. What the browser draws by itself, such as the `--:--` of an empty time box, has no style to read and is not measured.
+- `dark-mode.spec.ts`: `Vzhled` (Look). The page follows the light or dark of the system, and `Světlý` (Light) or `Tmavý` (Dark) overrides it. A choice is kept for the next visit and is on the page before its first paint, and a browser that refuses to keep it still switches. With the system set to dark, the spec walks every screen: a month with every code, a cell with the markers of a P, home office, a note and a part of Lékař, a whole day of Lékař, the faded tail and greyed days, then the menu of a cell, the doctor's form, `Kontrola`, `Tým`, `Pravidla` and the question before another file. It measures each text against what is really behind it: 4.5:1 as WCAG AA asks, 3:1 for large text and for the faded days. What the browser draws by itself, such as the `--:--` of an empty time box, has no style to read and is not measured.
 - `contrast-maths.spec.ts`: the maths of `contrast.ts`, with no browser: the colours it reads, the ones it refuses, and the contrast ratios of WCAG.
 
 `tests/e2e/support.ts` and `tests/e2e/contrast.ts` are no specs. `support.ts` holds what the specs share: the address of the built file, the pattern that tells a policy violation in the console, the month names of the heading, a record of the requests and the policy violations of a page, and the steps to a screen and to a month. `contrast.ts` measures the contrast of the texts on the page for `dark-mode.spec.ts`: the page hands over the colours that the browser computed, and they are read and measured outside it. A colour that it cannot read, such as one written in `oklch()`, stops the measure instead of passing unseen.
@@ -87,11 +87,9 @@ The automated tests cannot cover other browsers, the operating system's dialogs 
 - The page opens from disk.
 - Opening and saving work through the download fallback: `Uložit` and `Uložit jako…` download `plan-smen.json`, and `Otevřít soubor` loads it again.
 - Cancelling the file picker of `Otevřít soubor` changes nothing. This relies on the file input's `cancel` event.
-- Copying a row works: the `📋` button in a person's name cell, then paste into Excel.
 
 **Edge and Chrome, in a normal (headed) window**
 
-- Copying a row works through the Clipboard API.
 - Saving to a file and auto-save work: `Uložit` writes the file you picked, and later changes reach it by themselves.
 - `Uložit jako…` asks for a name even with a file in use, writes the new file, and later changes reach the new file only: the old one keeps what it had.
 - After a reload, the page shows its start screen, not the plan.
@@ -108,10 +106,6 @@ The automated tests cannot cover other browsers, the operating system's dialogs 
 - In Edge, Chrome and Firefox, Czech and English, type `35,5` into `Týdenní odpočinek (h)` (Weekly rest, h) on the `Pravidla` (Rules) tab. It is taken as 35.5: the box shows 35,5 once it is left, and `35.5` turns into 35,5 too. The box is a text box with a decimal keyboard, so it reads a comma and a point in any browser language; `decimal-comma.spec.ts` checks an English Chromium.
 - Likewise `7,5` in `Hodiny` (Hours) of `Lékař…` for a whole day: the cell shows `L` and its tooltip `lékař 7,5 h`. That box is the same kind of text box.
 
-**Excel paste of a note**
-
-- Copy a real Excel row that holds `L 8-12` and paste it with `Vložit z Excelu` (Paste from Excel). The preview counts it under `Rozpoznáno` (Recognised). Press `Použít` (Apply), and the cell gets the `L` marker. Excel may copy unusual spaces, and only a real Excel shows that.
-
 **`Přidat člověka`** (Add person)
 
 - It works from disk: on the `Tým` tab the button adds a new card at the end of the list. It needs `crypto.randomUUID`, which a page opened from `file://` may not have in every browser.
@@ -119,4 +113,4 @@ The automated tests cannot cover other browsers, the operating system's dialogs 
 **Focus**
 
 - The focus stays sensible after the ↑ and ↓ buttons (`Posunout nahoru`, `Posunout dolů`: Move up, Move down) on the `Tým` (Team) tab.
-- The focus stays sensible after closing the dialogs: `Vložit z Excelu` (Paste from Excel), and the question `Neuložené změny` (Unsaved changes) that comes before another file is opened.
+- The focus stays sensible after closing the question `Neuložené změny` (Unsaved changes) that comes before another file is opened.
